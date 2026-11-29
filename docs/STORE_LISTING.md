@@ -9,7 +9,7 @@ if a document names a permission the manifest does not declare.
 ## Listing
 
 - Name: JSON Workbench - Large JSON & JSONL Viewer
-- Short description (132 char max): Open large JSON and JSONL as a tree or raw text, fix common syntax errors, decode JWTs, convert YAML. Nothing leaves your browser.
+- Short description (132 char max): A fast, private workbench for JSON. Open huge files as a tree or raw text, fix errors, decode JWTs and convert YAML.
 - Category: Developer Tools
 - Language: English
 
@@ -49,11 +49,9 @@ transmit user data. All processing is local; no analytics, no remote calls.
 ## Asset checklist
 
 - Store icon: `store/assets/icon-128.png` (128×128). Master art:
-  `store/assets/icon-source.jpeg` / `store/assets/icon.svg`.
+  `store/assets/icon.svg`.
 - Screenshots at 1280×800: Tree, Raw with a syntax error and its fix, JWT, YAML.
   Use synthetic fixtures only — no real customer data. See `docs/STORE_LAUNCH.md`
   for how to capture them.
-- **The images in `store/assets/screenshots/` and `chrome-store/assets/` still show
-  the previous version of the app** and must be retaken from the first-release build
-  before the listing is uploaded.
-- Optional promo tile 440×280 and marquee 1400×560 (same caveat).
+- The five screenshots live in `chrome-store/assets/screenshots/`, the promo tile and marquee in `chrome-store/assets/promo/`.
+- Promo tile 440×280 and marquee 1400×560 are in `chrome-store/assets/promo/`.

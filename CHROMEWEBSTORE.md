@@ -20,7 +20,7 @@ _Record last verified against the store: 2026-09-23. Anything after that date is
 
 ### Short Description (max 132 characters)
 
-> Open large JSON and JSONL as a tree or raw text, fix common syntax errors, decode JWTs, convert YAML. Nothing leaves your browser.
+> A fast, private workbench for JSON. Open huge files as a tree or raw text, fix errors, decode JWTs and convert YAML.
 
 ### Detailed Description
 
@@ -71,9 +71,9 @@ Google review requires specific plain-English justification for each declared pe
 ## 5. Store Assets Checklist
 
 - [x] Extension Icon (128×128 PNG): `store/assets/icon-128.png`
-- [ ] Screenshots (1280×800 PNG): `store/assets/screenshots/` still shows the previous version of the app; retake from the first-release build
-- [ ] Promotional Tile (440×280 PNG; text predates the first release): `chrome-store/assets/promo/small-tile.png`
-- [ ] Marquee Promo (1400×560 PNG; text predates the first release): `chrome-store/assets/promo/marquee.png`
+- [x] Screenshots (1280×800 JPEG, five): `chrome-store/assets/screenshots/`
+- [x] Promotional Tile (440×280 PNG): `chrome-store/assets/promo/small-tile.png`
+- [x] Marquee Promo (1400×560 PNG): `chrome-store/assets/promo/marquee.png`
 
 ---
 
