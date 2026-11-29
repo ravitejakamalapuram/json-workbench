@@ -19,7 +19,7 @@ Node >= 22, npm workspaces (`apps/*`, `packages/*`).
 - `npm run package:check`: run after a build; validates the packaged manifest (permission policy), the files `dist` must and must not contain, and version consistency.
 - `python3 tests/smoke_extension.py`: Playwright smoke test (needs `pip install playwright`). It loads the unpacked `apps/extension/dist` in Chromium, so the manifest, CSP and service worker are the real ones, and runs `npm run build` first unless `JWB_SKIP_BUILD=1`. Set `CHROMIUM_PATH` to a full Chromium build (the headless shell cannot load extensions). `python3 tests/acceptance_extension.py` is the first-release user journey (open, tree, raw fix, export, 400 px side panel) with the same setup; it is not a CI gate.
 
-CI (`.github/workflows/ci.yml`): release-platform `ci` job, a `quality` job (`npm audit --omit=dev --audit-level=moderate`, builds, `bundle:budget`, CLI test, `package:check`), AppForge checks, and the Playwright `smoke` job. A moderate-or-higher prod dependency advisory turns main red.
+CI (`.github/workflows/ci.yml`): release-platform `ci` job, a `quality` job (`npm audit --omit=dev --audit-level=moderate`, builds, `bundle:budget`, CLI test, `package:check`), and the Playwright `smoke` job. A moderate-or-higher prod dependency advisory turns main red.
 
 ## Architecture
 
@@ -34,6 +34,6 @@ Design rules from `docs/ARCHITECTURE.md`: worker-first (never block the UI threa
 ## Conventions that aren't obvious
 
 - **Version source of truth** is `apps/extension/manifest.json` (ADR 0002). Root `package.json`, `apps/extension/package.json`, `.appforge/product.yaml` (`current_version`) and the three version fields of `package-lock.json` must mirror it; a bump is a manual edit of those files and `package:check` fails on drift. The actual published version is computed by release-platform from `v*` tags and conventional commits, so use conventional commit messages.
-- **Permissions are audited**: the manifest declares `sidePanel` and `storage` and nothing else (no host permissions, content script or DevTools page), and `.appforge/permissions.yaml` documents each one. `scripts/lib/manifest-policy.mjs` enforces the list in `package:check` and in `manifest-policy.test.mjs`. Changing manifest permissions means updating that file, the policy, `PRIVACY.md` and the store docs in the same commit; CI posts a permission diff on PRs.
+- **Permissions are audited**: the manifest declares `sidePanel` and `storage` and nothing else (no host permissions, content script or DevTools page), and `.appforge/permissions.yaml` documents each one. `scripts/lib/manifest-policy.mjs` enforces the list in `package:check` and in `manifest-policy.test.mjs`. Changing manifest permissions means updating that file, the policy, `PRIVACY.md` and the store docs in the same commit;
 - Store listing lives in `chrome-store/store.config.json`, `app-metadata.json`, `CHROMEWEBSTORE.md` and `docs/STORE_*.md`; `scripts/lib/store-docs.test.mjs` keeps them in step with the manifest, the stored keys and each other. `npm run chrome-store:*` are release tooling and not part of normal development.
 - Roadmap/status and verified-feature evidence: `docs/ROADMAP.md`, `docs/STATUS.md`, `docs/TESTING.md`. Don't claim a feature works without a test or reproducible manual check.
