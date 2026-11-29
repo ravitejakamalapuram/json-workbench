@@ -178,4 +178,9 @@ describe("ExportDialog", () => {
     );
     expect((await saved()).name).toBe("Pasted text.json");
   });
+
+  it("says that a repeated key exports its last value", async () => {
+    await setup('{"a": 1}');
+    expect(screen.getByText(/only its last value is exported/)).toBeDefined();
+  });
 });

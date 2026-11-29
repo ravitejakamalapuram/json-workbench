@@ -140,6 +140,10 @@ export function ExportDialog({ doc, onClose }: ExportDialogProps) {
               </label>
             ))}
           </fieldset>
+          <p className="muted export-note">
+            If an object repeats a key, only its last value is exported. Save
+            without converting keeps the original text.
+          </p>
           {error && (
             <p role="alert" className="export-error">
               {error}
