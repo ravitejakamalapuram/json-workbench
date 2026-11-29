@@ -17,15 +17,13 @@ function jsonVersion(text) {
   return JSON.parse(text).version ?? null;
 }
 
-// `.appforge/product.yaml` is the only YAML this repo reads and there is no YAML
-// parser in its dependency tree. `current_version` is a top-level scalar, so
-// match the line instead of taking a dependency for one key.
-function yamlCurrentVersion(text) {
-  const match = text.match(
-    /^current_version:[ \t]*"?([^"'\s#]+)"?[ \t]*(?:#.*)?$/m,
-  );
-  return match ? match[1] : null;
-}
+// package-lock.json restates the version three times: its own top level and the
+// entries of the root and extension workspaces. `npm install` rewrites them only
+// when someone runs it, so a manual bump leaves them behind.
+const lockVersion =
+  (...path) =>
+  (text) =>
+    path.reduce((node, key) => node?.[key], JSON.parse(text)) ?? null;
 
 // Add a row here whenever a new file starts restating the version; an entry that
 // is deliberately dropped should be deleted from this list in the same commit
@@ -33,10 +31,16 @@ function yamlCurrentVersion(text) {
 export const VERSION_MIRRORS = [
   { file: "package.json", key: "version", parse: jsonVersion },
   { file: "apps/extension/package.json", key: "version", parse: jsonVersion },
+  { file: "package-lock.json", key: "version", parse: lockVersion("version") },
   {
-    file: ".appforge/product.yaml",
-    key: "current_version",
-    parse: yamlCurrentVersion,
+    file: "package-lock.json",
+    key: 'packages[""].version',
+    parse: lockVersion("packages", "", "version"),
+  },
+  {
+    file: "package-lock.json",
+    key: 'packages["apps/extension"].version',
+    parse: lockVersion("packages", "apps/extension", "version"),
   },
 ];
 
