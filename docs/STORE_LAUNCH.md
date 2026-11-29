@@ -32,8 +32,8 @@ no DevTools page and no `jq.wasm`: `package:check` fails if one appears.
 
 `apps/extension/manifest.json` is the version source of truth
 ([ADR 0002](ADR/0002-manifest-is-the-version-source-of-truth.md)). Keep the root
-`package.json`, `apps/extension/package.json` and `.appforge/product.yaml`
-(`current_version`) equal to it; `npm run package:check` fails on any drift. The
+`package.json` and `apps/extension/package.json`
+equal to it; `npm run package:check` fails on any drift. The
 version that is published is computed by release-platform from the `v*` tags and
 conventional commit messages. The store rejects re-uploads that reuse a version.
 Rebuild after changing it.

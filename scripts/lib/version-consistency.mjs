@@ -25,16 +25,6 @@ const lockVersion =
   (text) =>
     path.reduce((node, key) => node?.[key], JSON.parse(text)) ?? null;
 
-// `.appforge/product.yaml` is the only YAML this repo reads and there is no YAML
-// parser in its dependency tree. `current_version` is a top-level scalar, so
-// match the line instead of taking a dependency for one key.
-function yamlCurrentVersion(text) {
-  const match = text.match(
-    /^current_version:[ \t]*"?([^"'\s#]+)"?[ \t]*(?:#.*)?$/m,
-  );
-  return match ? match[1] : null;
-}
-
 // Add a row here whenever a new file starts restating the version; an entry that
 // is deliberately dropped should be deleted from this list in the same commit
 // that removes the field, so the two never disagree silently.
@@ -51,11 +41,6 @@ export const VERSION_MIRRORS = [
     file: "package-lock.json",
     key: 'packages["apps/extension"].version',
     parse: lockVersion("packages", "apps/extension", "version"),
-  },
-  {
-    file: ".appforge/product.yaml",
-    key: "current_version",
-    parse: yamlCurrentVersion,
   },
 ];
 

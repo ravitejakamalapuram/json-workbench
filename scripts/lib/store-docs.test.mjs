@@ -61,25 +61,14 @@ describe("store documents", () => {
       expect(text, `${doc} claims "${phrase}"`).not.toContain(phrase);
   });
 
-  it.each([
-    "PRIVACY.md",
-    "CHROMEWEBSTORE.md",
-    "docs/STORE_LISTING.md",
-    ".appforge/permissions.yaml",
-  ])("%s covers every declared permission", (doc) => {
-    const text = read(doc);
-    for (const permission of declared)
-      expect(text, `${doc} omits ${permission}`).toContain(permission);
-  });
-
-  it("documents exactly the declared permissions in .appforge/permissions.yaml", () => {
-    const documented = [
-      ...read(".appforge/permissions.yaml").matchAll(
-        /^ {2}- permission: "?([^"\n]+)"?$/gm,
-      ),
-    ].map((match) => match[1]);
-    expect(documented.toSorted()).toEqual(declared.toSorted());
-  });
+  it.each(["PRIVACY.md", "CHROMEWEBSTORE.md", "docs/STORE_LISTING.md"])(
+    "%s covers every declared permission",
+    (doc) => {
+      const text = read(doc);
+      for (const permission of declared)
+        expect(text, `${doc} omits ${permission}`).toContain(permission);
+    },
+  );
 
   it("states one listing copy everywhere", () => {
     const short = storeConfig.shortDescription;

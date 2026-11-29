@@ -7,7 +7,7 @@
 // The first release (docs/design/DECISIONS.md, "First release scope") needs the
 // side panel and local storage only. activeTab, scripting, the optional all-sites
 // grant, the in-page viewer and the DevTools page belong to features that are not
-// shipped; each returns to this policy, and to .appforge/permissions.yaml, in the
+// shipped; each returns to this policy in the
 // change that brings its feature back.
 
 // Applies to every extension page and every worker they start. default-src

@@ -22,7 +22,7 @@ Both are hard to explain in a privacy policy whose promise is "your JSON never l
 
 ## Consequences
 
-- The extension's permission prompt shrinks to activeTab, side panel, storage and scripting. `.appforge/permissions.yaml` and `PRIVACY.md` are updated in the same change; `scripts/lib/manifest-policy.mjs` fails the package check if `debugger`, `optional_permissions` or `host_permissions` come back.
+- The extension's permission prompt shrinks to activeTab, side panel, storage and scripting. `PRIVACY.md` is updated in the same change; `scripts/lib/manifest-policy.mjs` fails the package check if `debugger`, `optional_permissions` or `host_permissions` come back.
 - Rendered text is what the browser displays. Big numbers survive because they are read as text and parsed losslessly, but this has to be proven: the tabimport item tests a fixture with `900719925474099312345`, NBSP, U+2028 and a tab inside strings. If the rendered path ever loses fidelity, the fallback is "Open the file or paste", never a network call.
 - Large bodies may regress. The debugger path could raise buffer limits and the DevTools API cannot; the first build measured a 64 MiB ceiling on the encoded `sendMessage` reply (so `activeTabBytes` is 32 MiB) and 10 MiB of UTF-8 in `storage.session` (so the in-page handoff is 8 MiB). `getContent`'s ceiling is not measured yet.
 - Playwright cannot open the side panel or DevTools, so these paths are on the tabimport item's manual pre-release checklist.
