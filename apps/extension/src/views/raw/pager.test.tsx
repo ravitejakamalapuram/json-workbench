@@ -170,10 +170,10 @@ describe("the pager", () => {
     await user.click(screen.getAllByTestId("pager-row")[0] as HTMLElement);
     await user.keyboard("{End}");
     await screen.findByText('{"n":5000}');
-    expect(status()).toContain("Ln 5,000");
+    await waitFor(() => expect(status()).toContain("Ln 5,000"));
     await user.keyboard("{Home}");
     await screen.findByText('{"n":1}');
-    expect(status()).toContain("Ln 1");
+    await waitFor(() => expect(status()).toContain("Ln 1"));
   });
 
   /** happy-dom has no layout: runs `test` with a list that is ten rows high. */
