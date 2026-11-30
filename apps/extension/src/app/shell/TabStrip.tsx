@@ -1,11 +1,14 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAppStore } from "../../store";
+import { Button } from "../ui/Button";
 import { Kbd } from "../ui/Kbd";
+import { Modal } from "../ui/Modal";
 
 /**
  * Open documents as a list of buttons, each with its own close button (a
  * close control inside an ARIA tab would be a nested interactive element),
- * and the command palette's button on the right.
+ * and the command palette's button on the right. Closing a document whose
+ * text was edited asks first: its edits live only in memory.
  */
 export function TabStrip({ openFile }: { readonly openFile: () => void }) {
   const docs = useAppStore((state) => state.docs);
@@ -14,11 +17,25 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
   const closeDocument = useAppStore((state) => state.closeDocument);
   const setPaletteOpen = useAppStore((state) => state.setPaletteOpen);
   const active = useRef<HTMLLIElement>(null);
+  const [closing, setClosing] = useState<string | null>(null);
+  const anyEdited = docs.some((doc) => doc.edited);
+  const closingDoc = docs.find((doc) => doc.id === closing);
 
   // A few documents overflow the strip in the side panel; the one shown stays in sight.
   useEffect(() => {
     active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeDocId]);
+
+  // Closing the tab or the side panel would drop the edits just as silently.
+  useEffect(() => {
+    if (!anyEdited) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [anyEdited]);
+
+  const requestClose = (id: string, edited: boolean) =>
+    edited ? setClosing(id) : closeDocument(id);
 
   return (
     <nav className="tab-strip" aria-label="Documents">
@@ -37,12 +54,17 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
               onClick={() => setActiveDocument(doc.id)}
             >
               {doc.name}
+              {doc.edited && (
+                <span className="doc-tab-edited" aria-hidden="true">
+                  {" •"}
+                </span>
+              )}
             </button>
             <button
               type="button"
               className="doc-tab-close"
               aria-label={`Close ${doc.name}`}
-              onClick={() => closeDocument(doc.id)}
+              onClick={() => requestClose(doc.id, doc.edited)}
             >
               ×
             </button>
@@ -66,6 +88,26 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
       >
         Commands <Kbd shortcut="Mod+K" />
       </button>
+      {closingDoc && (
+        <Modal title="Close without saving?" onClose={() => setClosing(null)}>
+          <p>
+            {closingDoc.name} has edits that are not saved. Export it first to
+            keep them.
+          </p>
+          <div className="dialog-actions">
+            <Button onClick={() => setClosing(null)}>Keep editing</Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                closeDocument(closingDoc.id);
+                setClosing(null);
+              }}
+            >
+              Close without saving
+            </Button>
+          </div>
+        </Modal>
+      )}
     </nav>
   );
 }
