@@ -74,6 +74,7 @@ describe("store documents", () => {
     const short = storeConfig.shortDescription;
     expect(short.length).toBeLessThanOrEqual(132);
     expect(listing.shortDescription).toBe(short);
+    expect(manifest.description).toBe(short);
     expect(listing.detailedDescription).toBe(storeConfig.description);
     for (const doc of ["docs/STORE_LISTING.md", "CHROMEWEBSTORE.md"]) {
       const text = words(read(doc));
