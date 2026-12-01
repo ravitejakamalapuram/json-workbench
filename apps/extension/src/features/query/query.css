@@ -120,6 +120,21 @@
   cursor: pointer;
 }
 
+/* Keys such as ids and URLs have nowhere to break: the path wraps anywhere
+   and the value preview is cut, so neither pushes past the details column. */
+.query-result > .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.query-result > .muted {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .query-result:hover,
 .query-result[aria-current="true"] {
   background: var(--selected);
