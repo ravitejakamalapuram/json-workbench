@@ -1,7 +1,7 @@
 /* The JSONPath reference sheet. Lumen tokens only; queries in mono. */
 
-/* Sticky, so the filter stays in reach anywhere in the long sheet; a ring of
-   the dialog's fill hides the entries that scroll under it. */
+/* Sticky, so the filter stays in reach anywhere in the long sheet; a band of
+   the dialog's fill, raised over the body's top padding, hides what scrolls above it. */
 .reference-filter {
   position: sticky;
   top: 0;
@@ -13,7 +13,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--raised);
-  box-shadow: 0 0 0 var(--space-2) var(--raised);
+  box-shadow: 0 calc(-1 * var(--space-3)) 0 var(--space-2) var(--raised);
   font: var(--type-label);
 }
 
