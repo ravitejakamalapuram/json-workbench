@@ -36,12 +36,6 @@ export type CompareSide =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "doc"; readonly docId: DocId; readonly pointer: Pointer };
 
-/** Key order never counts; ignoreArrayOrder stays false and has no control (arrays are matched in order). */
-export type CompareOptions = {
-  readonly ignoreKeyOrder: boolean;
-  readonly ignoreArrayOrder: boolean;
-};
-
 /** One row of the side-by-side result, as the worker sends it. */
 export type DiffRow = SplitRow;
 
@@ -93,12 +87,10 @@ export type CompareStatus =
 export interface CompareSlice {
   compareLeft: CompareSide;
   compareRight: CompareSide;
-  compareOptions: CompareOptions;
   compareStatus: CompareStatus;
   setCompareSide(side: "left" | "right", value: CompareSide): void;
   /** After a result, swaps and compares again in a new session. */
   swapCompareSides(): void;
-  setCompareOptions(options: Partial<CompareOptions>): void;
   /** Compares in a new session worker; a newer run ends the one before. */
   runCompare(): Promise<void>;
   /** RFC 6902 JSON Patch from left to right, as JSON text, computed in the worker. */
@@ -170,19 +162,19 @@ export function createCompareSlice(
   return (set, get, store) => {
     /** The worker of the run in flight or of the result shown. */
     let client: WorkerClient<CompareOps> | null = null;
+    /** The documents of that worker's run, by side. */
+    let compared: { left?: DocId; right?: DocId } = {};
     const end = () => {
       client?.terminate();
       client = null;
     };
 
-    // A compared document that closes takes its result with it.
+    // A compared document that closes takes its result, or its run in flight, with it.
     store.subscribe((state: AppState, previous: AppState) => {
-      if (state.docs === previous.docs) return;
-      const status = state.compareStatus;
-      if (status.kind !== "done") return;
+      if (state.docs === previous.docs || !client) return;
       const open = (id?: DocId) =>
         id === undefined || state.docs.some((d) => d.id === id);
-      if (!open(status.docs.left) || !open(status.docs.right)) {
+      if (!open(compared.left) || !open(compared.right)) {
         end();
         set({ compareStatus: { kind: "idle" } });
       }
@@ -214,6 +206,7 @@ export function createCompareSlice(
       }
       const mine = createWorkerClient<CompareOps>(spawn);
       client = mine;
+      compared = docsOf(compareLeft, compareRight);
       set({ compareStatus: { kind: "running" } });
       try {
         const result = await mine.call(
@@ -234,7 +227,7 @@ export function createCompareSlice(
             result,
             session: sessionOf(mine),
             compared: { left: left.source, right: right.source },
-            docs: docsOf(compareLeft, compareRight),
+            docs: compared,
           },
         });
       } catch (error) {
@@ -254,7 +247,6 @@ export function createCompareSlice(
     return {
       compareLeft: { kind: "text", text: "" },
       compareRight: { kind: "text", text: "" },
-      compareOptions: { ignoreKeyOrder: true, ignoreArrayOrder: false },
       compareStatus: { kind: "idle" },
       setCompareSide: (side, value) =>
         set(side === "left" ? { compareLeft: value } : { compareRight: value }),
@@ -264,8 +256,6 @@ export function createCompareSlice(
         // A fresh run, not a mirrored tree: its tie-breaking matches any other run.
         if (compareStatus.kind === "done") void run();
       },
-      setCompareOptions: (options) =>
-        set({ compareOptions: { ...get().compareOptions, ...options } }),
       runCompare: run,
       comparePatch: () => {
         const status = get().compareStatus;

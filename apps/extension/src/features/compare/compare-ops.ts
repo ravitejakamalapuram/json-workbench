@@ -140,8 +140,9 @@ export function createCompareHandlers(): Handlers<CompareOps> {
       const comparison = compareJson(a, b);
       const layout = new CompareLayout(comparison);
       const whole = left.pointer === "" && right.pointer === "";
+      // Only the identical state shows it, so two whole Blobs are read only then.
       const textDiffers =
-        !whole || left.format !== right.format
+        comparison.root !== null || !whole || left.format !== right.format
           ? true
           : !(await sameBytes(left.source, right.source));
       signal.throwIfAborted();

@@ -288,7 +288,7 @@ Changes are an array of node references in pre-order, built once. The unified la
 
 ### 4.5 The slice (`store/compare.ts`)
 
-Kept as they are: `CompareSide`, `CompareOptions` (both flags stay; `ignoreArrayOrder` stays `false` and has no control), `DiffSummary`, `setCompareSide`, `swapCompareSides`, `setCompareOptions`, `runCompare`, `comparePatch(): Promise<string>`.
+Kept as they are: `CompareSide`, `DiffSummary`, `setCompareSide`, `swapCompareSides`, `runCompare`, `comparePatch(): Promise<string>`. Removed: `CompareOptions` and `setCompareOptions`, which nothing read (key order never counts and arrays are always matched in order).
 
 Changed, and this is the one change that is not additive: `CompareStatus` "done" loses `rows` and gains the session, and `DiffRow` becomes the `SplitRow` above.
 

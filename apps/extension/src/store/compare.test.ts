@@ -56,25 +56,49 @@ describe("compare slice", () => {
     expect(workers.length).toBe(before);
   });
 
+  /** The session of a done status; fails the test when the run did not finish. */
+  function sessionOf(store: Awaited<ReturnType<typeof ready>>["store"]) {
+    const status = store.getState().compareStatus;
+    expect(status.kind).toBe("done");
+    if (status.kind !== "done") throw new Error("not done");
+    return status.session;
+  }
+  const ended = (session: ReturnType<typeof sessionOf>) =>
+    expect(session.rows("split", 0, 1)).rejects.toThrow();
+
   it("ends the session on a new run, on Edit inputs and when a compared document closes", async () => {
     const { store, left } = await ready();
     await store.getState().runCompare();
-    const first = store.getState().compareStatus;
+    const first = sessionOf(store);
     await store.getState().runCompare();
-    if (first.kind === "done")
-      await expect(first.session.rows("split", 0, 1)).rejects.toThrow();
+    await ended(first);
+    const second = sessionOf(store);
     store.getState().resetCompare();
     expect(store.getState().compareStatus.kind).toBe("idle");
+    await ended(second);
     await store.getState().runCompare();
+    const third = sessionOf(store);
     store.getState().closeDocument(left.id);
+    expect(store.getState().compareStatus.kind).toBe("idle");
+    await ended(third);
+  });
+
+  it("ends a run in flight when a compared document closes", async () => {
+    const { store, left } = await ready();
+    const running = store.getState().runCompare();
+    expect(store.getState().compareStatus.kind).toBe("running");
+    store.getState().closeDocument(left.id);
+    await running;
     expect(store.getState().compareStatus.kind).toBe("idle");
   });
 
   it("ends the session when local data is cleared", async () => {
     const { store } = await ready();
     await store.getState().runCompare();
+    const session = sessionOf(store);
     await store.getState().clearLocalData();
     expect(store.getState().compareStatus.kind).toBe("idle");
+    await ended(session);
   });
 
   it("cancels a run in flight back to the inputs", async () => {

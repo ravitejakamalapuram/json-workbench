@@ -3,11 +3,18 @@ import {
   compareJson,
   parseJsonValue,
 } from "@json-workbench/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { readBytes } from "../../platform/doc/read";
 import { buildMemoryIndex } from "../../platform/doc/memory-index";
 import { MiB, TooLargeError } from "../../platform/types";
 import { createCompareHandlers, type SideArg } from "./compare-ops";
 import { LEFT, RIGHT } from "./fixtures";
+
+// Counted, to show the identical-only byte check reads nothing for a changed result.
+vi.mock("../../platform/doc/read", async (original) => {
+  const actual = await original<typeof import("../../platform/doc/read")>();
+  return { ...actual, readBytes: vi.fn(actual.readBytes) };
+});
 
 const ctx = (progress: (value: { phase: string }) => void = () => {}) => ({
   signal: new AbortController().signal,
@@ -85,6 +92,16 @@ describe("compare worker: run", () => {
       textDiffers: true,
       keyOrderDiffers: true,
     });
+  });
+
+  it("reads the two whole texts again only when nothing differs", async () => {
+    const reads = vi.mocked(readBytes);
+    reads.mockClear();
+    await session('{"a":1}', '{"a":2}');
+    const changed = reads.mock.calls.length;
+    reads.mockClear();
+    await session('{"a":1}', '{"a":1}');
+    expect(reads.mock.calls.length).toBe(changed + 2);
   });
 
   it("compares a JSONL side as the array of its records", async () => {
