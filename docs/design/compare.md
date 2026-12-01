@@ -360,7 +360,7 @@ type ChangeDetail = {
 };
 ```
 
-The panel shows the right path, or the left one for a removed value; when a changed pair sits at different indexes (`$.items[2]` and `$.items[3]`) it shows both, labelled. `note: "number-text"` (both numbers, equal in value, different text) prints the mockup's line: "79.0 vs 79 counts as a change: the text differs, and numbers keep their exact text." `note: "type"` prints "The type changed: object to array."
+The panel shows the right path, or the left one for a removed value; when a changed pair sits at different indexes (`$.items[2]` and `$.items[3]`) it shows both, labelled. `note: "number-text"` (both numbers, exactly the same number by their decimal digits, not as doubles, with different text) prints the mockup's line: "79.0 vs 79 counts as a change: the text differs, and numbers keep their exact text." `note: "type"` prints "The type changed: object to array."
 
 **Width.** Compare measures its own content box with a `ResizeObserver`: under 720 px it uses the unified layout. The shell's `useWidth` is not used, because it reads the window (narrow under 640 px) and Compare's box is the window less the rail and its own details column. The active change carries over when the layout flips.
 
@@ -371,7 +371,7 @@ The panel shows the right path, or the left one for a removed value; when a chan
   - changed: "changed, status, paid to refunded"
   - added: "added, items 3, object with 3 members"
   - removed: "removed, tier, null"
-  - type change: "changed, payload, object to array"
+  - type change: both values, then the types when both are scalars: "changed, k1000, 1000 to x, number to string"; "changed, payload, object with 2 members to array with 3 items"
   - nested: "items, 2 changes inside", with `aria-expanded`
   - fold: "4 unchanged: id, payload, token, total", with `aria-expanded`
   - same: "unchanged, id, 48213"

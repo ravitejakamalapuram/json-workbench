@@ -21,7 +21,7 @@ import type {
   SplitRow,
   UnifiedRow,
 } from "./rows";
-import { boundedJson, nodeKind, summary } from "./text";
+import { changedText, nodeKind, sameNumber, summary } from "./text";
 import { LIMITS } from "../../platform/types";
 
 type NestedNode = Extract<DiffNode, { kind: "nested" }>;
@@ -242,11 +242,13 @@ export class CompareLayout {
         depth: item.depth,
         change: item.firstChange,
         left:
-          node.left === undefined ? null : this.cell(item, "left", node.left),
+          node.left === undefined
+            ? null
+            : this.cell(item, "left", node.left, node.right),
         right:
           node.right === undefined
             ? null
-            : this.cell(item, "right", node.right),
+            : this.cell(item, "right", node.right, node.left),
       };
     }
     const { run } = item;
@@ -289,10 +291,19 @@ export class CompareLayout {
     return index === null ? null : String(index);
   }
 
-  private cell(item: Item, side: Side, value: JsonValue): CompareCell {
+  /** `other` is the changed value on the far side, so two long strings show where they differ. */
+  private cell(
+    item: Item,
+    side: Side,
+    value: JsonValue,
+    other?: JsonValue,
+  ): CompareCell {
     return {
       label: this.label(item, side),
-      text: summary(value),
+      text:
+        typeof value === "string" && typeof other === "string"
+          ? changedText(value, other, LIMITS.previewChars).text
+          : summary(value),
       type: nodeKind(value),
     };
   }
@@ -314,11 +325,12 @@ export class CompareLayout {
       } else {
         const side: Side =
           node.kind === "added" || line === 2 ? "right" : "left";
-        const value = side === "left" ? node.left! : node.right!;
+        const [value, other] =
+          side === "left" ? [node.left!, node.right] : [node.right!, node.left];
         rows.push({
           kind: side,
           change,
-          text: boundedJson(value, LIMITS.previewChars).text,
+          text: changedText(value, other, LIMITS.previewChars).text,
           last,
         });
       }
@@ -417,15 +429,21 @@ export class CompareLayout {
     const item = this.changes[change];
     if (!item) throw new RangeError(`No change ${change + 1}.`);
     const { node } = item;
-    const show = (value: JsonValue | undefined) =>
-      value === undefined ? null : boundedJson(value, DETAIL_CHARS, true);
+    const show = (
+      value: JsonValue | undefined,
+      other: JsonValue | undefined,
+    ) =>
+      value === undefined
+        ? null
+        : changedText(value, other, DETAIL_CHARS, true);
     const leftType = node.left === undefined ? null : kindOf(node.left);
     const rightType = node.right === undefined ? null : kindOf(node.right);
     let note: ChangeDetail["note"];
     if (leftType && rightType && leftType !== rightType) note = "type";
     else if (
       leftType === "number" &&
-      Number(String(node.left)) === Number(String(node.right))
+      rightType === "number" &&
+      sameNumber(String(node.left), String(node.right))
     )
       note = "number-text";
     return {
@@ -433,8 +451,8 @@ export class CompareLayout {
       kind: node.kind,
       leftPath: node.left === undefined ? null : this.path(change, "left"),
       rightPath: node.right === undefined ? null : this.path(change, "right"),
-      left: show(node.left),
-      right: show(node.right),
+      left: show(node.left, node.right),
+      right: show(node.right, node.left),
       leftType,
       rightType,
       ...(note ? { note } : {}),

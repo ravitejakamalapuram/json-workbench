@@ -194,4 +194,54 @@ describe("CompareLayout unified rows and details", () => {
     const long = new CompareLayout(compareJson("a", "b".repeat(20_000)));
     expect(long.detail(0).right?.cut).toBe(true);
   });
+
+  it("notes different text only for the same number", () => {
+    const layout = new CompareLayout(
+      compareJson(
+        parseJsonValue(
+          '{"a":12345678901234567890,"b":1e400,"c":0.1000000000000000001,"d":79.0,"e":1.5e2,"f":-0}',
+        ),
+        parseJsonValue(
+          '{"a":12345678901234567891,"b":2e400,"c":0.1000000000000000002,"d":79,"e":150,"f":0}',
+        ),
+      ),
+    );
+    const notes = [0, 1, 2, 3, 4, 5].map((k) => layout.detail(k).note);
+    expect(notes).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      "number-text",
+      "number-text",
+      "number-text",
+    ]);
+  });
+
+  it("shows two long strings from just before their first difference", () => {
+    for (const n of [5_000, 9_000]) {
+      const layout = new CompareLayout(
+        compareJson(
+          parseJsonValue(`{"a":"${"x".repeat(n)}1"}`),
+          parseJsonValue(`{"a":"${"x".repeat(n)}2"}`),
+        ),
+      );
+      const row = all(layout).find((r) => r.kind === "changed")!;
+      expect(row.left!.text).not.toBe(row.right!.text);
+      expect(row.left!.text).toMatch(/^"…x+1"$/);
+      const lines = layout.unifiedRows(0, layout.counts().unified);
+      expect(lines.map((r) => (r.kind === "path" ? r.path : r.text))).toEqual([
+        "$.a",
+        expect.stringMatching(/^"…x+1"$/),
+        expect.stringMatching(/^"…x+2"$/),
+      ]);
+      const detail = layout.detail(0);
+      expect(detail.left!.text).toMatch(/^"…x+1"$/);
+      expect(detail.right!.text).toMatch(/^"…x+2"$/);
+    }
+    // A short shared start is shown as it is.
+    const short = new CompareLayout(compareJson({ a: "ab" }, { a: "ac" }));
+    expect(all(short).find((r) => r.kind === "changed")!.left!.text).toBe(
+      '"ab"',
+    );
+  });
 });

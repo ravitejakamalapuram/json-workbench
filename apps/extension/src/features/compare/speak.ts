@@ -39,11 +39,16 @@ export function rowLabel(row: SplitRow): string {
     default: {
       const { left, right } = row;
       if (!left || !right) return `changed, ${name(left ?? right)}`;
-      const what =
-        left.type === right.type
-          ? `${spokenValue(left)} to ${spokenValue(right)}`
-          : `${left.type} to ${right.type}`;
-      return `changed, ${name(right)}, ${what}`;
+      const values = `${spokenValue(left)} to ${spokenValue(right)}`;
+      // A container already says its type; two scalars need it ("79" to 79).
+      const scalars = ![left.type, right.type].some(
+        (type) => type === "object" || type === "array",
+      );
+      const types =
+        left.type !== right.type && scalars
+          ? `, ${left.type} to ${right.type}`
+          : "";
+      return `changed, ${name(right)}, ${values}${types}`;
     }
   }
 }
