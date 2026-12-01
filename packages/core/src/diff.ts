@@ -44,12 +44,22 @@ function segments(path: string): string[] {
   return path.slice(1).split("/").map(decodeJsonPointerSegment);
 }
 
+/** Writes an own member; an assignment to "__proto__" would set the prototype and drop the member. */
+function setMember(target: JsonObject, key: string, value: JsonValue) {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
 function clone(value: JsonValue): JsonValue {
   if (Array.isArray(value)) return value.map(clone);
   if (value !== null && typeof value === "object" && !isLosslessNumber(value)) {
     const result: JsonObject = {};
     for (const [key, child] of Object.entries(value))
-      result[key] = clone(child);
+      setMember(result, key, clone(child));
     return result;
   }
   return value;
@@ -68,10 +78,10 @@ function read(value: JsonValue, path: string): JsonValue {
       typeof current === "object" &&
       !isLosslessNumber(current)
     ) {
-      const next = (current as JsonObject)[segment];
-      if (next === undefined)
+      // Own members only: "toString" or "__proto__" must not resolve through the prototype.
+      if (!Object.hasOwn(current, segment))
         throw new Error(`JSON Patch path not found: ${path}`);
-      current = next;
+      current = (current as JsonObject)[segment]!;
     } else throw new Error(`JSON Patch path not found: ${path}`);
   }
   return current;
@@ -105,7 +115,7 @@ function addAt(value: JsonValue, path: string, next: JsonValue): JsonValue {
     typeof target === "object" &&
     !isLosslessNumber(target)
   ) {
-    (target as JsonObject)[key] = clone(next);
+    setMember(target as JsonObject, key, clone(next));
   } else throw new Error(`Cannot add at ${path}`);
   return value;
 }
@@ -116,7 +126,7 @@ function replaceAt(value: JsonValue, path: string, next: JsonValue): JsonValue {
   read(value, path);
   const { target, key } = parent(value, path);
   if (Array.isArray(target)) target[Number(key)] = clone(next);
-  else (target as JsonObject)[key] = clone(next);
+  else setMember(target as JsonObject, key, clone(next));
   return value;
 }
 
@@ -132,7 +142,8 @@ function removeAt(value: JsonValue, path: string): JsonValue {
     typeof target === "object" &&
     !isLosslessNumber(target)
   ) {
-    if (!(key in target)) throw new Error(`JSON Patch path not found: ${path}`);
+    if (!Object.hasOwn(target, key))
+      throw new Error(`JSON Patch path not found: ${path}`);
     delete (target as JsonObject)[key];
   } else throw new Error(`Cannot remove at ${path}`);
   return value;

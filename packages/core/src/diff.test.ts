@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyJsonPatch, diffJson, toJsonPatch } from "./diff";
+import { jsonEqual } from "./json-equal";
 import { parseJsonValue } from "./parse-value";
 import type { JsonValue } from "./types";
 
@@ -68,5 +69,29 @@ describe("JSON diff", () => {
     expect(applyJsonPatch(left, toJsonPatch(diffJson(left, right)))).toEqual(
       right,
     );
+  });
+
+  it("keeps a __proto__ member as an own member", () => {
+    const pairs = [
+      ['{"a":2}', '{"__proto__":{"x":1},"a":2}'],
+      ['{"__proto__":{"x":1},"a":2}', '{"__proto__":{"x":1},"a":3}'],
+      ['{"__proto__":{"x":1}}', '{"__proto__":{"x":2}}'],
+      ['{"__proto__":{"x":1},"a":1}', '{"a":1}'],
+    ];
+    for (const [l, r] of pairs) {
+      const left = parseJsonValue(l!);
+      const right = parseJsonValue(r!);
+      const out = applyJsonPatch(left, toJsonPatch(diffJson(left, right)));
+      expect(Object.keys(out as object).sort()).toEqual(
+        Object.keys(right as object).sort(),
+      );
+      expect(jsonEqual(out, right)).toBe(true);
+    }
+    expect(() =>
+      applyJsonPatch({}, [{ op: "remove", path: "/toString" }]),
+    ).toThrow();
+    expect(() =>
+      applyJsonPatch({}, [{ op: "replace", path: "/constructor", value: 1 }]),
+    ).toThrow();
   });
 });
