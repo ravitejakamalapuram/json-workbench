@@ -362,6 +362,54 @@ describe("JSONPath: functions (2.4)", () => {
     expect(paths(doc, "$[?match(@.s, '[^x]b[$]')]")).toEqual(["$[1]"]);
   });
 
+  it("keeps match() and search() patterns apart in one query", () => {
+    const doc = parseJsonValue(`["ab","x^aby"]`);
+    expect(paths(doc, "$[?match(@,'ab') || search(@,'^ab')]")).toEqual([
+      "$[0]",
+      "$[1]",
+    ]);
+    expect(paths(doc, "$[?search(@,'^ab') || match(@,'ab')]")).toEqual([
+      "$[0]",
+      "$[1]",
+    ]);
+  });
+
+  it("treats a pattern that is not I-Regexp as false (RFC 9535, 2.4.6)", () => {
+    const doc = parseJsonValue(`["ab","abc","xaby","a\\nb","1","a b","[","a"]`);
+    for (const query of [
+      "$[?match(@,'\\\\d')]",
+      "$[?search(@,'a(?=b)')]",
+      "$[?search(@,'\\\\bab\\\\b')]",
+      "$[?match(@,'\\\\w+')]",
+      "$[?match(@,'(?:ab)')]",
+      "$[?match(@,'a.+?')]",
+      "$[?match(@,'(a)b|x\\\\1')]",
+      "$[?match(@,'\\\\u0061b')]",
+      "$[?match(@,'a\\\\sb')]",
+      "$[?match(@,'[[a]')]",
+      "$[?match(@,'a{2')]",
+      "$[?match(@,'ab)')]",
+    ]) {
+      expect(paths(doc, query), query).toEqual([]);
+    }
+  });
+
+  it("accepts the whole I-Regexp grammar", () => {
+    const doc = parseJsonValue(`["ab","aab","A-1","x|y","é","{}"]`);
+    expect(paths(doc, "$[?match(@,'a{1,2}b')]")).toEqual(["$[0]", "$[1]"]);
+    expect(paths(doc, "$[?match(@,'(a)+b')]")).toEqual(["$[0]", "$[1]"]);
+    expect(paths(doc, "$[?match(@,'\\\\p{Lu}-\\\\P{L}')]")).toEqual(["$[2]"]);
+    expect(paths(doc, "$[?match(@,'[A-Z][-][0-9]')]")).toEqual(["$[2]"]);
+    expect(paths(doc, "$[?match(@,'x\\\\|y')]")).toEqual(["$[3]"]);
+    expect(paths(doc, "$[?match(@,'\\\\p{Ll}')]")).toEqual(["$[4]"]);
+    expect(paths(doc, "$[?match(@,'\\\\{\\\\}')]")).toEqual(["$[5]"]);
+    expect(paths(doc, "$[?match(@,'[^a-z]+')]")).toEqual([
+      "$[2]",
+      "$[4]",
+      "$[5]",
+    ]);
+  });
+
   it("accepts I-Regexp escapes that a JS 'u' pattern rejects", () => {
     const doc = parseJsonValue(`[{"s":"a-b"}]`);
     expect(paths(doc, "$[?match(@.s, 'a\\\\-b')]")).toEqual(["$[0]"]);
