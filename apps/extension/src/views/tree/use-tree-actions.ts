@@ -6,7 +6,12 @@ import { useActionHandler } from "../../app/ui/action-handlers";
 import { EXPAND_ALL_JSON, EXPAND_JSON } from "../../features/embedded";
 import { LIMITS, type DocumentIndex } from "../../platform/types";
 import { TREE_ACTIONS } from "./actions";
-import { focusSearch, stepMatch } from "./search";
+import {
+  focusSearch,
+  stepMatch,
+  toggleJsonPath,
+  toggleOnlyMatches,
+} from "./search";
 import type { Path } from "./rows";
 import {
   MAX_EXPAND_ALL_MOUNTS,
@@ -33,6 +38,17 @@ export function useTreeActions(
   useActionHandler(
     TREE_ACTIONS.search,
     useCallback(() => focusSearch(index), [index]),
+  );
+  useActionHandler(
+    TREE_ACTIONS.jsonPath,
+    useCallback(() => {
+      toggleJsonPath(index);
+      focusSearch(index);
+    }, [index]),
+  );
+  useActionHandler(
+    TREE_ACTIONS.onlyMatches,
+    useCallback(() => toggleOnlyMatches(index), [index]),
   );
   useActionHandler(
     TREE_ACTIONS.nextMatch,

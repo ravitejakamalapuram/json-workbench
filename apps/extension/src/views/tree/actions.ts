@@ -2,7 +2,7 @@
 // `run`: TreeView binds them with useActionHandler, and while no tree is
 // mounted they are unavailable (Mod+F then falls through to the browser).
 import type { Action } from "../../platform/types";
-import { hasMatches } from "./search";
+import { hasMatches, hasResults } from "./search";
 
 export const TREE_ACTIONS = {
   search: "tree.search",
@@ -10,6 +10,9 @@ export const TREE_ACTIONS = {
   collapseAll: "tree.collapseAll",
   nextMatch: "tree.nextMatch",
   previousMatch: "tree.previousMatch",
+  jsonPath: "tree.jsonPath",
+  onlyMatches: "tree.onlyMatches",
+  copyResults: "tree.copyResults",
 } as const;
 
 export const treeActions: readonly Action[] = [
@@ -46,5 +49,27 @@ export const treeActions: readonly Action[] = [
     shortcut: "Alt+ArrowUp",
     placement: ["palette"],
     when: hasMatches,
+  },
+  // Alt and a letter, read from event.code, so macOS Option works too: the
+  // mockup's Alt+4 is a mode switch and Alt+$ is Option+Shift+4, which macOS
+  // reads as "›". Mod+Shift+C is Chrome's inspect-element shortcut.
+  {
+    id: TREE_ACTIONS.jsonPath,
+    label: "Query with JSONPath",
+    shortcut: "Alt+J",
+    placement: ["palette"],
+  },
+  {
+    id: TREE_ACTIONS.onlyMatches,
+    label: "Show only matches",
+    shortcut: "Alt+O",
+    placement: ["palette"],
+  },
+  {
+    id: TREE_ACTIONS.copyResults,
+    label: "Copy query results",
+    shortcut: "Alt+Shift+C",
+    placement: ["palette"],
+    when: hasResults,
   },
 ];

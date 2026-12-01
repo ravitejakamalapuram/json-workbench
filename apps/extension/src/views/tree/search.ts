@@ -2,15 +2,23 @@
 // module-local store (TARGET.md 3.4). Hits are byte offsets into one index, so
 // the state belongs to that index; only the front document's tree is mounted,
 // so one slot is enough, and it resets when another index asks.
+import { parseJsonPath } from "@json-workbench/core";
 import { useEffect } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
-import type {
-  DocumentIndex,
-  Pointer,
-  SearchHit,
-  SearchQuery,
+import type { QueryMatch } from "../../features/query/query-ops";
+import { runJsonPath } from "../../features/query/run";
+import { indexedFormat } from "../../platform/formats";
+import {
+  MiB,
+  TooLargeError,
+  type DocumentIndex,
+  type DocumentModel,
+  type Pointer,
+  type SearchHit,
+  type SearchQuery,
 } from "../../platform/types";
+import { useAppStore } from "../../store";
 import { ignoreAbort } from "./tree-model";
 
 const DEBOUNCE_MS = 150;
@@ -35,6 +43,18 @@ export type SearchState = {
   readonly jumps: number;
   /** Set to move focus into the search input, which clears it once it has: a remount (a resize) must not take focus again. */
   readonly wantsFocus: boolean;
+  /** "$" is on: the text is an RFC 9535 JSONPath, run over the whole value in a worker. */
+  readonly jsonPath: boolean;
+  /** Hide every branch without a hit (text or JSONPath). */
+  readonly onlyMatches: boolean;
+  /** JSONPath results, one per hit, for the results list. */
+  readonly matches: readonly QueryMatch[];
+  /** The JSONPath does not parse; checked as it is typed, and nothing runs. */
+  readonly syntax: { readonly message: string; readonly column: number } | null;
+  /** The document's bytes, when it is over the memory limit JSONPath needs. */
+  readonly tooLarge: number | null;
+  /** The examples under an empty JSONPath box are showing. */
+  readonly examples: boolean;
 };
 
 const IDLE: SearchState = {
@@ -50,7 +70,16 @@ const IDLE: SearchState = {
   current: -1,
   jumps: 0,
   wantsFocus: false,
+  jsonPath: false,
+  onlyMatches: false,
+  matches: [],
+  syntax: null,
+  tooLarge: null,
+  examples: false,
 };
+
+/** What a document keeps of its search while its tab is in the back. */
+const KEPT = ["query", "open", "jsonPath", "onlyMatches"] as const;
 
 const store = createStore<SearchState>(() => IDLE);
 
@@ -84,8 +113,11 @@ export function patchSearch(
 ) {
   const next = { ...read(owner), owner, ...change };
   store.setState(next);
-  if ("query" in change || "open" in change)
-    typed.set(owner, { ...IDLE, query: next.query, open: next.open });
+  if (KEPT.some((key) => key in change))
+    typed.set(owner, {
+      ...IDLE,
+      ...Object.fromEntries(KEPT.map((key) => [key, next[key]])),
+    });
 }
 
 export function setQuery(owner: DocumentIndex, change: Partial<SearchQuery>) {
@@ -93,8 +125,9 @@ export function setQuery(owner: DocumentIndex, change: Partial<SearchQuery>) {
 }
 
 export function stepMatch(owner: DocumentIndex, delta: 1 | -1) {
-  const { hits, current, jumps } = read(owner);
-  if (hits.length === 0) return;
+  const { hits, current, jumps, syntax } = read(owner);
+  // Hits kept under a query being retyped belong to the last query that parsed.
+  if (hits.length === 0 || syntax) return;
   const next = (current + delta + hits.length) % hits.length;
   patchSearch(owner, { current: next, jumps: jumps + 1 });
 }
@@ -102,6 +135,19 @@ export function stepMatch(owner: DocumentIndex, delta: 1 | -1) {
 /** Mod+F: shows the row when the toolbar has no room for the search, and focuses the input. */
 export function focusSearch(owner: DocumentIndex) {
   patchSearch(owner, { open: true, wantsFocus: true });
+}
+
+/** "$" on or off; turning it on with an empty box offers the examples. */
+export function toggleJsonPath(owner: DocumentIndex) {
+  const { jsonPath, query } = read(owner);
+  patchSearch(owner, {
+    jsonPath: !jsonPath,
+    examples: !jsonPath && !query.text,
+  });
+}
+
+export function toggleOnlyMatches(owner: DocumentIndex) {
+  patchSearch(owner, { onlyMatches: !read(owner).onlyMatches });
 }
 
 /** The search running for each index, so the Stop button can end it. */
@@ -117,6 +163,7 @@ export function stopSearch(owner: DocumentIndex) {
 }
 
 export const hasMatches = () => store.getState().hits.length > 0;
+export const hasResults = () => store.getState().matches.length > 0;
 
 const NO_RESULTS = {
   hits: [],
@@ -126,25 +173,85 @@ const NO_RESULTS = {
   skipped: 0,
   error: null,
   current: -1,
+  matches: [],
+  syntax: null,
+  tooLarge: null,
 } as const satisfies Partial<SearchState>;
 
-/** Runs the query in the search worker as it changes and goes to the current hit; pass a stable `goTo`. */
+/**
+ * Runs the query as it changes and goes to the current hit; pass a stable
+ * `goTo`. Text runs in the search worker; with "$" on, a JSONPath runs in the
+ * query worker over the document's whole value (features/query/run.ts).
+ */
 export function useSearchRunner(
+  doc: DocumentModel,
   index: DocumentIndex,
   goTo: (pointer: Pointer) => void,
 ) {
   const owner = index;
   const query = useSearch(owner, (state) => state.query);
+  const jsonPath = useSearch(owner, (state) => state.jsonPath);
+  const maxBytes = useAppStore((state) => state.materializeLimitMb) * MiB;
+  const { source, format } = doc;
   useEffect(() => {
-    if (!query.text) {
+    // Leading and trailing spaces are not JSONPath, but nobody means them.
+    const text = jsonPath ? query.text.trim() : query.text;
+    // A state that explained the last query must not stand for this one.
+    const { syntax, tooLarge } = read(owner);
+    if (syntax || tooLarge)
+      patchSearch(owner, { syntax: null, tooLarge: null });
+    if (!text) {
       patchSearch(owner, NO_RESULTS);
       return;
     }
+    if (jsonPath) {
+      const parsed = parseJsonPath(text);
+      // The tree stays as it was while the query is being retyped.
+      if (!parsed.ok) {
+        const { message, column } = parsed;
+        patchSearch(owner, { syntax: { message, column }, phase: "idle" });
+        return;
+      }
+      if (source.size > maxBytes) {
+        patchSearch(owner, { ...NO_RESULTS, tooLarge: source.size });
+        return;
+      }
+    }
     const controller = new AbortController();
     const live = () => !controller.signal.aborted;
+    const fail = (error: unknown) => {
+      if (!live()) return;
+      if (error instanceof TooLargeError)
+        patchSearch(owner, { ...NO_RESULTS, tooLarge: source.size });
+      else
+        patchSearch(owner, {
+          phase: "error",
+          error: describe(error),
+          progress: null,
+        });
+    };
     const timer = setTimeout(() => {
       patchSearch(owner, { ...NO_RESULTS, phase: "running" });
       running.set(owner, controller);
+      if (jsonPath) {
+        runJsonPath(
+          index,
+          { source, format: indexedFormat(format), query: text, maxBytes },
+          controller.signal,
+        ).then(
+          ({ hits, matches, capped }) =>
+            live() &&
+            patchSearch(owner, {
+              phase: "done",
+              hits,
+              matches,
+              capped,
+              current: hits.length > 0 ? 0 : -1,
+            }),
+          fail,
+        );
+        return;
+      }
       index
         .search(
           query,
@@ -176,13 +283,7 @@ export function useSearchRunner(
               skipped,
               progress: null,
             }),
-          (error: unknown) =>
-            live() &&
-            patchSearch(owner, {
-              phase: "error",
-              error: describe(error),
-              progress: null,
-            }),
+          fail,
         );
     }, DEBOUNCE_MS);
     return () => {
@@ -190,7 +291,7 @@ export function useSearchRunner(
       if (running.get(owner) === controller) running.delete(owner);
       controller.abort();
     };
-  }, [owner, index, query]);
+  }, [owner, index, query, jsonPath, source, format, maxBytes]);
 
   const hit = useSearch(owner, (state) => state.hits[state.current]);
   const jumps = useSearch(owner, (state) => state.jumps);

@@ -115,6 +115,7 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
 
   const { goTo } = active;
   useSearchRunner(
+    doc,
     index,
     useCallback((pointer: Pointer) => void goTo({ via: [], pointer }), [goTo]),
   );

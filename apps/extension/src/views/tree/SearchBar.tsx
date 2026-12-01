@@ -15,6 +15,7 @@ import {
   setQuery,
   stepMatch,
   stopSearch,
+  toggleJsonPath,
   useSearch,
   type SearchState,
 } from "./search";
@@ -51,7 +52,11 @@ function countLabel({
   error,
   current,
   progress,
+  syntax,
+  tooLarge,
 }: SearchState) {
+  if (syntax) return "Invalid";
+  if (tooLarge !== null) return "Too large";
   if (error) return error;
   const share = phase === "running" && progress !== null ? ` ${progress}%` : "";
   if (hits.length === 0)
@@ -95,7 +100,7 @@ type SearchBarProps = {
 
 export function SearchBar({ index, layout }: SearchBarProps) {
   const state = useSearch(index, (s) => s);
-  const { query, hits, wantsFocus } = state;
+  const { query, hits, wantsFocus, jsonPath } = state;
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -124,8 +129,8 @@ export function SearchBar({ index, layout }: SearchBarProps) {
         ref={input}
         data-testid="tree-search"
         className="tree-search-input"
-        aria-label="Search the tree"
-        placeholder="Search"
+        aria-label={jsonPath ? "JSONPath query" : "Search the tree"}
+        placeholder={jsonPath ? "$.path or $..key" : "Search"}
         spellCheck={false}
         value={query.text}
         onChange={(event) => setQuery(index, { text: event.target.value })}
@@ -137,6 +142,8 @@ export function SearchBar({ index, layout }: SearchBarProps) {
         aria-pressed={query.caseSensitive}
         aria-label="Match case"
         title="Match case"
+        // A JSONPath matches names exactly and has its own match() and search().
+        disabled={jsonPath}
         onClick={() => setQuery(index, { caseSensitive: !query.caseSensitive })}
       >
         Aa
@@ -147,29 +154,47 @@ export function SearchBar({ index, layout }: SearchBarProps) {
         aria-pressed={query.regex}
         aria-label="Regular expression"
         title="Regular expression"
+        disabled={jsonPath}
         onClick={() => setQuery(index, { regex: !query.regex })}
       >
         .*
       </button>
-      <select
-        className="tree-search-scope"
-        aria-label="Search in"
-        value={query.scope}
-        onChange={(event) =>
-          setQuery(index, {
-            scope: event.target.value as SearchQuery["scope"],
-          })
-        }
+      <button
+        type="button"
+        className="tree-search-option"
+        aria-pressed={jsonPath}
+        aria-label="JSONPath"
+        title="JSONPath (Alt+J)"
+        onClick={() => toggleJsonPath(index)}
       >
-        {SCOPES.map(({ value, label }) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
+        $
+      </button>
+      {/* A JSONPath says itself whether it means keys or values. */}
+      {!jsonPath && (
+        <select
+          className="tree-search-scope"
+          aria-label="Search in"
+          value={query.scope}
+          onChange={(event) =>
+            setQuery(index, {
+              scope: event.target.value as SearchQuery["scope"],
+            })
+          }
+        >
+          {SCOPES.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      )}
       {/* One unit, so a narrow row wraps the count with its buttons. */}
       <div className="tree-search-steps">
-        <span className="tree-search-count" role="status">
+        <span
+          className="tree-search-count"
+          data-testid="tree-search-count"
+          role="status"
+        >
           {countLabel(state)}
           <Skipped count={state.phase === "done" ? state.skipped : 0} />
         </span>

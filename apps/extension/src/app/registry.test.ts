@@ -9,7 +9,7 @@ import { registry } from "./registry";
  */
 const NAMESPACES: Readonly<Record<string, RegExp>> = {
   app: /^(?:Mod\+[KO]|\?|Alt\+[1-5TRB])$/,
-  tree: /^(?:Mod\+F|Mod\+Shift\+E|Alt\+Arrow(?:Up|Down|Left|Right))$/,
+  tree: /^(?:Mod\+F|Mod\+Shift\+E|Alt\+Arrow(?:Up|Down|Left|Right)|Alt\+[JO]|Alt\+Shift\+C)$/,
   raw: /^(?:Mod\+Shift\+F|Mod\+\.|Mod\+G)$/,
   table: /^Alt\+C$/,
   compare: /^Mod\+Enter$/,
