@@ -1,11 +1,16 @@
 // The JSONPath reference (opened by the "?" beside $, the examples' "JSONPath
 // syntax" link and the palette). Loaded on first use: most sessions never
 // open it. Every result shown is checked against the engine in reference.test.ts.
-import { useId, useState } from "react";
+import { useId } from "react";
 import { Button } from "../../app/ui/Button";
 import { Modal } from "../../app/ui/Modal";
 import type { DocumentIndex } from "../../platform/types";
-import { closeReference, tryQuery } from "../../views/tree/search";
+import {
+  closeReference,
+  patchSearch,
+  tryQuery,
+  useSearch,
+} from "../../views/tree/search";
 import {
   REFERENCE,
   SAMPLE,
@@ -20,13 +25,21 @@ const has = (text: string, find: string) => text.toLowerCase().includes(find);
 function narrow(filter: string): readonly ReferenceGroup[] {
   const find = filter.trim().toLowerCase();
   if (!find) return REFERENCE;
-  return REFERENCE.map((group) => ({
-    ...group,
-    entries: group.entries.filter(
-      (entry) => has(entry.query, find) || has(entry.note, find),
-    ),
-    notes: (group.notes ?? []).filter((note) => has(note, find)),
-  })).filter((group) => group.entries.length > 0 || group.notes.length > 0);
+  return REFERENCE.map((group) =>
+    // A heading the panel shows ("Functions") finds its whole group.
+    has(group.title, find)
+      ? group
+      : {
+          ...group,
+          ...group,
+          entries: group.entries.filter(
+            (entry) => has(entry.query, find) || has(entry.note, find),
+          ),
+          notes: (group.notes ?? []).filter((note) => has(note, find)),
+        },
+  ).filter(
+    (group) => group.entries.length > 0 || (group.notes ?? []).length > 0,
+  );
 }
 
 function Entry({
@@ -64,8 +77,9 @@ export default function Reference({
 }: {
   readonly index: DocumentIndex;
 }) {
-  const [filter, setFilter] = useState("");
+  const filter = useSearch(index, (state) => state.referenceFilter);
   const groups = narrow(filter);
+  const shown = groups.reduce((sum, group) => sum + group.entries.length, 0);
   const sampleId = useId();
   const onTry = (query: string) => tryQuery(index, query);
 
@@ -82,19 +96,24 @@ export default function Reference({
         placeholder="Find: slice, filter, match…"
         spellCheck={false}
         value={filter}
-        onChange={(event) => setFilter(event.target.value)}
+        onChange={(event) =>
+          patchSearch(index, { referenceFilter: event.target.value })
+        }
       />
-      <p className="caption" id={sampleId}>
-        Sample document: every result below is for this
+      {/* Always mounted, so a screen reader announces each change of count. */}
+      <p className="reference-count muted" role="status">
+        {groups.length === 0
+          ? `No entry matches ${filter.trim()}.`
+          : filter.trim()
+            ? `${shown} entries`
+            : ""}
       </p>
-      <pre className="reference-sample" aria-labelledby={sampleId}>
-        {SAMPLE}
-      </pre>
-      {groups.length === 0 && (
-        <p className="muted" role="status">
-          No entry matches {filter.trim()}.
-        </p>
-      )}
+      <figure className="reference-figure" aria-labelledby={sampleId}>
+        <figcaption className="caption" id={sampleId}>
+          Sample document: every result below is for this
+        </figcaption>
+        <pre className="reference-sample">{SAMPLE}</pre>
+      </figure>
       {groups.map((group) => (
         <section key={group.title} className="reference-group">
           <h3 className="caption">{group.title}</h3>

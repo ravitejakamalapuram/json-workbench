@@ -122,15 +122,34 @@ const isNameStart = (cp: number) =>
  * does not tell them what to write instead. Only called once parsing failed.
  */
 function dialectHint(text: string, offset: number): string {
-  const before = text.slice(0, offset).trimEnd().at(-1) ?? "";
-  if (text.startsWith("=~", offset))
-    return "Regex literals (=~) are not JSONPath: use match(@.name, 'a.*') or search(@.name, 'a').";
-  if (text[offset] === "=" && text[offset + 1] !== "=")
-    return "Compare with ==.";
-  if (text[offset] === "(" && before === "[")
+  const head = text.slice(0, offset);
+  const rest = text.slice(offset);
+  const before = head.trimEnd().at(-1) ?? "";
+  // The shorthand name the failing character directly follows, as in $.content-type.
+  const name = /\.([A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)$/.exec(head)?.[1];
+  if (rest.startsWith("=~"))
+    return "Regex literals (=~) are not JSONPath: use match() for the whole string or search() for any part, e.g. search(@.name, 'a').";
+  if (rest.startsWith("=>") || rest.startsWith("=<")) return "Write >= or <=.";
+  if (rest.startsWith("=") && head.endsWith("=="))
+    return "Write == (JSONPath has no ===).";
+  if (rest.startsWith("=") && !rest.startsWith("==")) return "Compare with ==.";
+  if (rest.startsWith("(") && before === "[")
     return "Script expressions (...) are not JSONPath: write [-1] for the last item, or a filter [?...].";
+  if (rest.startsWith("(") && name !== undefined)
+    return "Methods such as .length() and .sum() are not JSONPath: a query selects values; use length() inside a filter.";
+  if (/^(?:and|or)(?![\w])/.test(rest))
+    return "The words and, or are not JSONPath: write && and ||.";
+  if (before === "." && isDigit(rest[0]))
+    return "A name starting with a digit needs brackets: [0] for an index, ['0'] for a name.";
+  // A hyphen joining two name characters is part of the name, not a minus.
+  if (
+    rest.startsWith("-") &&
+    name !== undefined &&
+    /^-[A-Za-z_\u0080-\uffff]/.test(rest)
+  )
+    return `A name with a hyphen needs brackets: ['${name}${/^[-\w\u0080-\uffff]+/.exec(rest)?.[0] ?? ""}'].`;
   // After a value (a name, a number, a closing bracket), not a negative index.
-  if ("+-*/".includes(text[offset] ?? "x") && /[\w)\]'"]/.test(before))
+  if ("+-*/".includes(rest[0] ?? "x") && /[\w)\]'"]/.test(before))
     return "Arithmetic (+ - * /) is not JSONPath: compare the value itself.";
   return "";
 }

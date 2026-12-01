@@ -66,6 +66,8 @@ export type SearchState = {
   readonly examples: boolean;
   /** The JSONPath reference panel is open; only ever on request. */
   readonly reference: boolean;
+  /** The reference's filter text, kept across a Try so the next one starts where this one was. */
+  readonly referenceFilter: string;
 };
 
 const IDLE: SearchState = {
@@ -89,6 +91,7 @@ const IDLE: SearchState = {
   ran: null,
   examples: false,
   reference: false,
+  referenceFilter: "",
 };
 
 /** What a document keeps of its search while its tab is in the back. */

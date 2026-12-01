@@ -591,7 +591,43 @@ describe("JSONPath: other dialects' syntax", () => {
 
   it("names match() and search() for a regex literal", () => {
     expect(error("$.items[?@.name =~ /^a/]")).toBe(
-      "Unexpected '=' at column 17. Regex literals (=~) are not JSONPath: use match(@.name, 'a.*') or search(@.name, 'a').",
+      "Unexpected '=' at column 17. Regex literals (=~) are not JSONPath: use match() for the whole string or search() for any part, e.g. search(@.name, 'a').",
+    );
+  });
+
+  it("names brackets for a hyphenated name, not arithmetic", () => {
+    expect(error("$.content-type")).toBe(
+      "Unexpected '-' at column 10. A name with a hyphen needs brackets: ['content-type'].",
+    );
+    expect(error("$.x[?@.first-name == 'A']")).toContain(
+      "A name with a hyphen needs brackets: ['first-name'].",
+    );
+  });
+
+  it("names brackets for a name that starts with a digit", () => {
+    expect(error("$.items.0")).toBe(
+      "Expected a name after '.' at column 9. A name starting with a digit needs brackets: [0] for an index, ['0'] for a name.",
+    );
+  });
+
+  it("names && and || for the words and, or", () => {
+    expect(error("$.items[?@.price > 1 and @.price < 3]")).toContain(
+      "The words and, or are not JSONPath: write && and ||.",
+    );
+    expect(error("$.items[?@.a == 1 or @.b]")).toContain("write && and ||");
+  });
+
+  it("says methods such as .length() are not JSONPath", () => {
+    expect(error("$.items.length()")).toBe(
+      "Unexpected '(' at column 15. Methods such as .length() and .sum() are not JSONPath: a query selects values; use length() inside a filter.",
+    );
+  });
+
+  it("names >= and <= for => and =<, and == for ===", () => {
+    expect(error("$.items[?@.price => 3]")).toContain("Write >= or <=.");
+    expect(error("$.items[?@.price =< 3]")).toContain("Write >= or <=.");
+    expect(error("$.items[?@.name === 'bread']")).toContain(
+      "Write == (JSONPath has no ===).",
     );
   });
 

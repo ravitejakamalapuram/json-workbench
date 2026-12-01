@@ -12,6 +12,7 @@ export const SAMPLE = `{
   "first name": "Ada",
   "a.b": "dotted",
   "it's": "quoted",
+  "unit-price": 2.5,
   "items": [
     { "name": "apple", "price": 1.5, "tags": ["fruit", "red"] },
     { "name": "bread", "price": 3, "tags": ["bakery"], "stock": { "count": 0 } },
@@ -72,19 +73,35 @@ export const REFERENCE: readonly ReferenceGroup[] = [
         result: '["quoted"]',
       },
       {
+        query: "$['unit-price']",
+        note: "A name with a hyphen, or one starting with a digit, also needs brackets.",
+        result: "[2.5]",
+      },
+      {
+        query: "$.*",
+        note: "Every top-level member; $[*] is the same, and $ alone is the whole document.",
+        result:
+          '["Corner shop",true,null,5,"Ada","dotted","quoted",2.5,[{"name":"apple","price":1.5,"tags":["fruit","red"]},{"name":"bread","price":3,"tags":["bakery"],"stock":{"count":0}},{"name":"cheese","price":12.0,"tags":[],"stock":{"count":4}},{"name":"Dates","price":79.0,"tags":["fruit","dried"]}]]',
+      },
+      {
         query: "$.items[0].*",
         note: "The wildcard * selects every member or item.",
         result: '["apple",1.5,["fruit","red"]]',
       },
       {
         query: "$..name",
-        note: "Two dots search at any depth.",
+        note: "Two dots (descendants, recursive descent) search at any depth.",
         result: '["apple","bread","cheese","Dates"]',
       },
       {
         query: "$..count",
         note: "Only where the name exists.",
         result: "[0,4]",
+      },
+      {
+        query: "$..[?@.price > 10].name",
+        note: "A filter at any depth: every array or object below the root.",
+        result: '["cheese","Dates"]',
       },
     ],
   },
@@ -118,7 +135,7 @@ export const REFERENCE: readonly ReferenceGroup[] = [
       },
       {
         query: "$.items[::-1].name",
-        note: "A negative step goes backwards.",
+        note: "A negative step goes backwards (reverse).",
         result: '["Dates","cheese","bread","apple"]',
       },
       {
@@ -130,6 +147,11 @@ export const REFERENCE: readonly ReferenceGroup[] = [
         query: "$.items[0]['name','price']",
         note: "...or several names.",
         result: '["apple",1.5]',
+      },
+      {
+        query: "$.items[0:2, -1].name",
+        note: "A union can mix indexes, slices and filters.",
+        result: '["apple","bread","Dates"]',
       },
       {
         query: "$..tags[0]",
@@ -172,15 +194,24 @@ export const REFERENCE: readonly ReferenceGroup[] = [
         result: '["apple","Dates"]',
       },
       {
-        query:
-          "$.items[?(@.price < 2 || @.price > 50) && @.tags[0] == 'fruit'].name",
-        note: "Parentheses group; && binds tighter than ||.",
-        result: '["apple","Dates"]',
+        query: "$.items[?(@.price < 2 || @.price > 10) && @.stock].name",
+        note: "Parentheses group: a cheap or dear item that has stock.",
+        result: '["cheese"]',
       },
       {
-        query: "$.items[?@.stock].name",
-        note: "A query alone tests that it exists, even when its value is 0.",
+        query: "$.items[?@.price < 2 || @.price > 10 && @.stock].name",
+        note: "Without them && binds tighter than ||, so apple passes on price alone.",
+        result: '["apple","cheese"]',
+      },
+      {
+        query: "$.items[?@.stock.count].name",
+        note: "A query alone tests that it exists, even when its value is 0 (bread).",
         result: '["bread","cheese"]',
+      },
+      {
+        query: "$.items[?@.stock.count != 4].name",
+        note: "!= is also true when the member is missing; add && @.stock to exclude those.",
+        result: '["apple","bread","Dates"]',
       },
       {
         query: "$.items[?!@.stock].name",
@@ -204,14 +235,17 @@ export const REFERENCE: readonly ReferenceGroup[] = [
       },
       {
         query: "$[?@ == true]",
-        note: "Literals: true, false and null, as in JSON.",
+        note: "Literals: true, false and null, as in JSON. A filter also tests each member of an object: this finds open.",
         result: "[true]",
       },
       {
         query: "$[?@ == null]",
-        note: "null matches a null value, not a missing one.",
+        note: "null matches a null value, not a missing one: this finds manager.",
         result: "[null]",
       },
+    ],
+    notes: [
+      "A number never equals or orders against a string: 3 is not '3'. There are no [] or {} literals: use length(@.tags) == 0.",
     ],
   },
   {
@@ -239,7 +273,7 @@ export const REFERENCE: readonly ReferenceGroup[] = [
       },
       {
         query: "$.items[?search(@.name, 'a')].name",
-        note: "search() finds the regex anywhere in the string.",
+        note: "search() finds the regex anywhere in the string (contains).",
         result: '["apple","bread","Dates"]',
       },
       {
@@ -254,7 +288,7 @@ export const REFERENCE: readonly ReferenceGroup[] = [
       },
     ],
     notes: [
-      "match() and search() take I-Regexp (RFC 9485), a small portable regex: . [a-z] * + ? {2,3} | ( ) and \\p{L} work; \\d, \\b, (?:...) and lookarounds do not (write [0-9]), and ^ and $ are plain characters.",
+      "match() and search() take I-Regexp (RFC 9485), a small portable regex: . [a-z] * + ? {2,3} | ( ) and \\p{L} work; \\d, \\w, \\s, \\b, (?:...), lazy *? and lookarounds do not (write [0-9], [A-Za-z0-9_], [ \\t]), and ^ and $ are plain characters. There is no ignore-case flag: write [Dd]ates. A . does not match a line break.",
       "A pattern that is not I-Regexp makes match() and search() false, with no error.",
     ],
   },
@@ -277,6 +311,11 @@ export const REFERENCE: readonly ReferenceGroup[] = [
         result: '["cheese"]',
       },
       {
+        query: "$.items[?(@.price < 10)].name",
+        note: "Parentheses around a filter, as other dialects write it, are fine.",
+        result: '["apple","bread"]',
+      },
+      {
         query: "$.items[(@.length-1)]",
         note: "Script expressions from other dialects are not supported; write $.items[-1].",
         error: "Expected a selector at column 9. Script expressions",
@@ -291,11 +330,23 @@ export const REFERENCE: readonly ReferenceGroup[] = [
         note: "Arithmetic is not supported; write $.items[?@.price > 5].",
         error: "Unexpected '*' at column 18. Arithmetic",
       },
+      {
+        query: "$.items[?@.price > 1 and @.price < 3]",
+        note: "Write && and ||, not the words and, or.",
+        error: "Unexpected 'a' at column 22. The words and, or",
+      },
+      {
+        query: "$.items.length()",
+        note: "There are no methods such as .length() or .sum().",
+        error: "Unexpected '(' at column 15. Methods",
+      },
     ],
     notes: [
       "The search lists the first 1,000 results and says 1,000+ when there are more.",
       "A query loads the whole document into memory, up to the memory limit in Settings; above it, use text search.",
       "This is RFC 9535 JSONPath. Other dialects (Goessner, Jayway, JSONPath-Plus) also allow scripts, .length, regex literals and arithmetic; the entries above show the RFC way.",
+      "For Jayway's in, write @.x == 1 || @.x == 2; for contains, use search() or a nested filter @.tags[?@ == 'fruit']; empty is length(@.tags) == 0.",
+      "A query selects values and cannot compute one: the number of results is shown in the search count.",
     ],
   },
 ];

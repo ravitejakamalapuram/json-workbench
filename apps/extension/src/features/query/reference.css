@@ -1,22 +1,37 @@
 /* The JSONPath reference sheet. Lumen tokens only; queries in mono. */
 
+/* Sticky, so the filter stays in reach anywhere in the long sheet; a ring of
+   the dialog's fill hides the entries that scroll under it. */
 .reference-filter {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   box-sizing: border-box;
   width: 100%;
   height: 28px;
-  margin-bottom: var(--space-3);
   padding: 0 var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--raised);
+  box-shadow: 0 0 0 var(--space-2) var(--raised);
   font: var(--type-label);
 }
 
+.reference-count {
+  min-height: 1lh;
+  margin: var(--space-1) 0 var(--space-2);
+  font: var(--type-label);
+}
+
+.reference-figure {
+  margin: 0;
+}
+
+/* The whole sample, no inner scroller: the entries below read its items. */
 .reference-sample {
-  max-height: 12em;
   margin: var(--space-1) 0 var(--space-4);
   padding: var(--space-2);
-  overflow: auto;
+  overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   font: var(--type-code-small);
