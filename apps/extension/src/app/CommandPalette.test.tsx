@@ -30,7 +30,8 @@ describe("CommandPalette", () => {
       "Open fileCtrl O",
       "Keyboard shortcuts?",
       "Go to ViewAlt 1",
-      "Go to JWTAlt 2",
+      "Go to CompareAlt 2",
+      "Go to JWTAlt 3",
       "Use dark theme",
       "Settings",
     ]);
@@ -38,7 +39,7 @@ describe("CommandPalette", () => {
     const input = within(palette()).getByRole("combobox");
     expect(document.activeElement).toBe(input);
     await user.type(input, "go j");
-    expect(options()).toEqual(["Go to JWTAlt 2"]);
+    expect(options()).toEqual(["Go to JWTAlt 3"]);
     await user.clear(input);
     await user.type(input, "nothing like this");
     expect(options()).toEqual([]);
@@ -57,7 +58,7 @@ describe("CommandPalette", () => {
     await user.type(within(palette()).getByRole("combobox"), "go to");
     await user.keyboard("{ArrowDown}");
     const active = within(palette()).getByRole("option", { selected: true });
-    expect(active.textContent).toContain("Go to JWT");
+    expect(active.textContent).toContain("Go to Compare");
     expect(
       within(palette())
         .getByRole("combobox")
@@ -65,7 +66,7 @@ describe("CommandPalette", () => {
     ).toBe(active.id);
     await user.keyboard("{Enter}");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(store.getState().mode).toBe("jwt");
+    expect(store.getState().mode).toBe("compare");
   });
 
   it("keeps the active option in view when the list scrolls", async () => {
@@ -130,6 +131,8 @@ describe("global shortcuts", () => {
     await user.keyboard("{Alt>}r{/Alt}");
     expect(store.getState().view).toBe("raw");
     await user.keyboard("{Alt>}2{/Alt}");
+    expect(store.getState().mode).toBe("compare");
+    await user.keyboard("{Alt>}3{/Alt}");
     expect(store.getState().mode).toBe("jwt");
   });
 

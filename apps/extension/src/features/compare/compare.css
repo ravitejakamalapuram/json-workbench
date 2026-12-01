@@ -1,0 +1,450 @@
+/* The Compare mode. Colors, type and spacing come only from the Lumen
+   tokens; rows are the app's 28 px rows. */
+
+.compare {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.compare-inputs,
+.compare-result {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.compare-toolbar,
+.compare-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-1) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.compare-title {
+  font: var(--type-title);
+}
+
+.compare-spacer {
+  flex: 1;
+}
+
+.compare-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) var(--space-4) 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.compare-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.compare-error,
+.compare-issue {
+  color: var(--danger);
+}
+
+.compare-error {
+  margin: var(--space-3) var(--space-4) 0;
+}
+
+/* Two boxes side by side, one over the other in the side panel. */
+.compare-boxes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-4);
+  min-height: 0;
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+.compare-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 240px;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.compare-box[data-invalid] {
+  border-color: var(--danger);
+}
+
+.compare-box-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.compare-box-head select {
+  min-width: 0;
+  max-width: 60%;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.compare-valid {
+  color: var(--ok);
+}
+
+.compare-valid::before {
+  content: "● ";
+}
+
+.compare-invalid {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.compare-preview,
+.compare-text {
+  flex: 1;
+  margin: 0;
+  overflow: auto;
+  font: var(--type-code);
+}
+
+.compare-text {
+  min-height: 120px;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  resize: vertical;
+}
+
+.compare-prompt,
+.compare-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.compare-empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+}
+
+.compare-box-foot {
+  font: var(--type-caption);
+}
+
+.compare-status {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--space-4);
+  border-top: 1px solid var(--line);
+  color: var(--ink-muted);
+  font: var(--type-caption);
+}
+
+/* ------------------------------------------------------------- result */
+
+.compare-pills {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* The mark and the word carry the kind; the tint is extra. */
+.compare-pill {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  font: var(--type-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.compare-pill[data-kind="changed"] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.compare-pill[data-kind="added"],
+.compare-pill[data-kind="same"] {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.compare-pill[data-kind="removed"] {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.compare-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.compare-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.compare-result[data-layout="unified"] .compare-body {
+  flex-direction: column;
+}
+
+.compare-list {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.compare-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  height: 100%;
+  font: var(--type-code);
+  cursor: default;
+}
+
+.compare-row[data-active] {
+  background: var(--selected);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.compare-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.compare-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  height: 100%;
+  padding-left: calc(var(--space-3) + var(--level, 0) * var(--space-4));
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+  text-overflow: ellipsis;
+}
+
+.compare-row[data-kind="changed"] .compare-cell:not([data-gap]) {
+  background: var(--warn-bg);
+}
+
+.compare-row[data-kind="added"] .compare-cell:not([data-gap]) {
+  background: var(--ok-bg);
+}
+
+.compare-row[data-kind="removed"] .compare-cell:not([data-gap]) {
+  background: var(--danger-bg);
+}
+
+/* The side that has nothing: hatched, never blank, so the gap reads as one. */
+.compare-cell[data-gap] {
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    var(--line) 6px 7px
+  );
+}
+
+.compare-mark {
+  width: 1ch;
+  font-weight: 700;
+}
+
+.compare-toggle {
+  width: 1ch;
+  cursor: pointer;
+}
+
+.compare-toggle::before {
+  content: "▸";
+}
+
+.compare-toggle[data-open]::before {
+  content: "▾";
+}
+
+.compare-key {
+  color: var(--syn-key);
+}
+
+.compare-punct,
+.compare-object,
+.compare-array,
+.compare-null {
+  color: var(--syn-null);
+}
+
+.compare-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compare-string {
+  color: var(--syn-string);
+}
+
+.compare-number {
+  color: var(--syn-number);
+}
+
+.compare-boolean {
+  color: var(--syn-bool);
+}
+
+.compare-fold {
+  grid-column: 1 / -1;
+  padding-left: calc(var(--space-3) + var(--level, 0) * var(--space-4));
+  color: var(--ink-muted);
+  font: var(--type-body);
+  cursor: pointer;
+}
+
+.compare-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 320px;
+  padding: var(--space-4);
+  overflow: auto;
+  border-left: 1px solid var(--line);
+}
+
+.compare-paths {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+}
+
+.compare-paths dd {
+  margin: 0;
+}
+
+.compare-path,
+.compare-paths dd {
+  overflow-wrap: anywhere;
+}
+
+.compare-value-block {
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+}
+
+.compare-value-block[data-side="left"] {
+  background: var(--danger-bg);
+}
+
+.compare-value-block[data-side="right"] {
+  background: var(--ok-bg);
+}
+
+.compare-value-block pre {
+  max-height: 240px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.compare-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.compare-detail-bar {
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+/* --------------------------------------------- unified cards (c6) */
+
+/* A card is two or three rows drawn as one box: the path row opens it and
+   the row marked last closes it. */
+.compare-card-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 100%;
+  margin: 0 var(--space-4);
+  padding: 0 var(--space-3);
+  border-right: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.compare-card-path {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  border-top-left-radius: var(--radius-md);
+  border-top-right-radius: var(--radius-md);
+}
+
+.compare-card-line[data-last] {
+  border-bottom: 1px solid var(--line);
+  border-bottom-right-radius: var(--radius-md);
+  border-bottom-left-radius: var(--radius-md);
+}
+
+.compare-card-line[data-active] {
+  border-color: var(--accent);
+}
+
+.compare-card-line[data-side="left"] {
+  background: var(--danger-bg);
+}
+
+.compare-card-line[data-side="right"] {
+  background: var(--ok-bg);
+}
+
+.compare-card-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compare-identical {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  text-align: center;
+}
+
+.compare-identical-title {
+  font: var(--type-title);
+}
+
+.compare-identical .muted {
+  max-width: 52ch;
+}

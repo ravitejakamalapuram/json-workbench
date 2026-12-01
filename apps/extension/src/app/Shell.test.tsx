@@ -71,7 +71,7 @@ describe("Shell, empty", () => {
       modes()
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["View", "JWT"]);
+    ).toEqual(["View", "Compare", "JWT"]);
     expect(
       modes()
         .getByRole("button", { name: "View" })
