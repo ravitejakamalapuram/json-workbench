@@ -1,13 +1,31 @@
 // @vitest-environment happy-dom
 // "Only matches" as the person uses it: collapsing under the filter, turning it
 // off after stepping to a hit, and closing the search row.
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SearchHit } from "../../platform/types";
 import { fakeWorker } from "../../testing/fake-worker";
+import { createTestStore, openText } from "../../testing/render";
+import { patchSearch } from "../../views/tree/search";
+import { useOnlyMatches } from "./only-matches";
 import { queryHandlers } from "./query-ops";
 import { spawnQueryWorker } from "./spawn";
-import { count, dollar, search, selected, showTree } from "./test-view";
+import {
+  count,
+  dollar,
+  literal,
+  search,
+  selected,
+  ORDER,
+  showTree,
+} from "./test-view";
 
 vi.mock("./spawn", () => ({ spawnQueryWorker: vi.fn() }));
 
@@ -63,6 +81,23 @@ describe("Only matches", () => {
     expect(count().textContent).toBe("2 of 2");
   });
 
+  it("says a capped filter may hide more matches instead of counting them", async () => {
+    const user = userEvent.setup();
+    await showTree(`[${Array.from({ length: 1500 }, (_, i) => i).join(",")}]`);
+    await user.click(dollar());
+    await user.type(search(), literal("$[*]"));
+    await waitFor(() => expect(count().textContent).toBe("1 of 1,000+"));
+    await user.click(only());
+    await waitFor(() =>
+      expect(
+        screen.getByText(
+          "Only the first 1,000 matches are shown; rows hidden by “Only matches” may hold more.",
+        ),
+      ).toBeDefined(),
+    );
+    expect(screen.queryByText(/items hidden/)).toBeNull();
+  });
+
   it("clears the query with Escape before closing the search row", async () => {
     const user = userEvent.setup();
     await showTree();
@@ -91,5 +126,42 @@ describe("Only matches", () => {
     await user.click(screen.getByRole("button", { name: "Close search" }));
     await waitFor(() => expect(rows()).toContain("/status"));
     expect(screen.queryByText(/hidden by/)).toBeNull();
+  });
+
+  it("filters once a streamed text search ends, not on each batch", async () => {
+    const doc = await openText(createTestStore(), ORDER);
+    if (doc.status.kind !== "ready") throw new Error(doc.status.kind);
+    const { index } = doc.status;
+    const pointerAt = vi.spyOn(index, "pointerAt");
+    const setOnly = vi.fn();
+    renderHook(() => useOnlyMatches(index, { setOnly }));
+    // Byte offsets of "paid" and "KB-104" in ORDER.
+    const hit = (text: string): SearchHit => {
+      const byteStart = ORDER.indexOf(text) - 1;
+      return {
+        byteStart,
+        byteEnd: byteStart + text.length + 2,
+        field: "value",
+      };
+    };
+    act(() =>
+      patchSearch(index, {
+        onlyMatches: true,
+        phase: "running",
+        hits: [hit("paid")],
+      }),
+    );
+    act(() => patchSearch(index, { hits: [hit("paid"), hit("KB-104")] }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(pointerAt).not.toHaveBeenCalled();
+    act(() => patchSearch(index, { phase: "done" }));
+    await waitFor(() =>
+      expect(setOnly).toHaveBeenLastCalledWith(expect.anything()),
+    );
+    expect(setOnly.mock.lastCall?.[0]).not.toBeNull();
+    expect(pointerAt).toHaveBeenCalled();
+    act(() =>
+      patchSearch(index, { onlyMatches: false, phase: "idle", hits: [] }),
+    );
   });
 });

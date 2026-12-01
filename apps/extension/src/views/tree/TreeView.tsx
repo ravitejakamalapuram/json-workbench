@@ -141,7 +141,10 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
     if (selection?.docId === doc.id)
       void goTo({ via: selection.via ?? [], pointer: selection.pointer });
   }, [filtering, store, doc.id, goTo]);
-  const hiddenNote = hidden ? hiddenText(hidden) : "";
+  const capped = useSearch(index, (state) =>
+    state.capped ? state.hits.length : null,
+  );
+  const hiddenNote = hidden ? hiddenText(hidden, capped) : "";
 
   const markers = useMemo(() => {
     const byPointer = new Map<Pointer, Marker[]>();

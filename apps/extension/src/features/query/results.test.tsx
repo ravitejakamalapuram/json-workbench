@@ -59,10 +59,10 @@ function TreeWithDetails() {
   );
 }
 
-async function queried(query: string) {
+async function queried(query: string, text = ORDER) {
   const user = userEvent.setup();
   const store = createTestStore();
-  await openText(store, ORDER, { name: "orders.json" });
+  await openText(store, text, { name: "orders.json" });
   renderWithStore(<TreeWithDetails />, { store });
   await screen.findAllByTestId("tree-row");
   await run("tree.search");
@@ -159,6 +159,25 @@ describe("query results", () => {
     expect(opened.format).toBe("json");
     expect(store.getState().activeDocId).toBe(opened.id);
     expect(await opened.source.text()).toBe("[\n  79.0,\n  9.5,\n  41.4\n]");
+  });
+
+  it("says Copy and Open carry only the first 1,000 results of a capped query", async () => {
+    const many = `[${Array.from({ length: 1500 }, (_, i) => i).join(",")}]`;
+    const { user, store } = await queried("$[*]", many);
+    await waitFor(() => expect(count().textContent).toBe("1 of 1,000+"));
+    await user.click(details().getByRole("button", { name: "Copy results" }));
+    await waitFor(() =>
+      expect(details().getByRole("status").textContent).toBe(
+        "First 1,000 results copied.",
+      ),
+    );
+    const copied: unknown = JSON.parse(await navigator.clipboard.readText());
+    expect(copied).toHaveLength(1000);
+    await user.click(
+      details().getByRole("button", { name: "Open as new tab" }),
+    );
+    await waitFor(() => expect(store.getState().docs).toHaveLength(2));
+    expect(store.getState().docs[1]!.name).toBe("orders · $[*] (first 1,000)");
   });
 
   it("shows the count and both actions under the tree in the side panel", async () => {
