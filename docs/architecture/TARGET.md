@@ -151,7 +151,7 @@ So parallel items cannot collide, an action may only use a shortcut of the item 
 | compare   | `Mod+Enter` (compare)                                                                                                                                             |
 | transform | `Mod+Shift+Enter` (run)                                                                                                                                           |
 
-Every other owner registers no shortcut. Keys inside a focused component (arrow keys in the tree, Escape in a dialog) are handled by that component and are not registry shortcuts.
+Every other owner registers no shortcut. On macOS an `Alt` letter shortcut does not fire from a text field when Option types a character there (`ó` on Polish Pro, `ø` on US) or starts a dead key: the typing wins, and the palette and the buttons still offer the action (`app/actions.ts`, `actionForKey`). Keys inside a focused component (arrow keys in the tree, Escape in a dialog) are handled by that component and are not registry shortcuts.
 
 ### 3.4 Views, modes, details and shared UI (`platform/types.ts`, `app/registry.ts`, `app/ui/`)
 

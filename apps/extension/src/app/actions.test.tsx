@@ -169,6 +169,37 @@ describe("actionForKey", () => {
       ),
     ).toBe(format);
   });
+
+  it("lets a macOS text field keep a character Option types", () => {
+    const only: Action = {
+      id: "tree.onlyMatches",
+      label: "Only matches",
+      shortcut: "Alt+O",
+      placement: ["palette"],
+      run: vi.fn(),
+    };
+    const input = document.createElement("input");
+    const option = (init: KeyboardEventInit & { target?: EventTarget }) =>
+      actionForKey(
+        [only],
+        key({ code: "KeyO", altKey: true, ...init }),
+        ctx,
+        true,
+      );
+    // Polish Pro types "ó", US "ø"; a dead key composes the next one.
+    expect(option({ key: "ó", target: input })).toBeUndefined();
+    expect(option({ key: "Dead", target: input })).toBeUndefined();
+    // Outside a text field, and on other systems, the shortcut stands.
+    expect(option({ key: "ø" })).toBe(only);
+    expect(
+      actionForKey(
+        [only],
+        key({ code: "KeyO", key: "o", altKey: true, target: input }),
+        ctx,
+        false,
+      ),
+    ).toBe(only);
+  });
 });
 
 function SearchBox({ onSearch }: { onSearch: () => void }) {

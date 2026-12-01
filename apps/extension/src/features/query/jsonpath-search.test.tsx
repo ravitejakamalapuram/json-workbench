@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeWorker } from "../../testing/fake-worker";
 import { openText } from "../../testing/render";
+import { treeView } from "../../views/tree";
 import { queryHandlers } from "./query-ops";
 import { spawnQueryWorker } from "./spawn";
 import {
@@ -64,6 +65,12 @@ describe("JSONPath in the tree search", () => {
 
   it("turns on from the palette action and puts the keyboard in the box", async () => {
     await showTree();
+    // A toggle, and the palette shows no state, so its label says both ways.
+    expect(
+      treeView.actions
+        ?.filter((a) => a.id === "tree.jsonPath" || a.id === "tree.onlyMatches")
+        .map((a) => a.label),
+    ).toEqual(["Turn JSONPath query on or off", "Turn Only matches on or off"]);
     act(() => (document.activeElement as HTMLElement).blur());
     await run("tree.jsonPath");
     expect(dollar().getAttribute("aria-pressed")).toBe("true");
