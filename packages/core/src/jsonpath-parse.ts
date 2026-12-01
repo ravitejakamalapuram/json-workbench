@@ -74,8 +74,8 @@ export const JSONPATH_FUNCTIONS: Readonly<
 export class JsonPathSyntaxError extends Error {
   /** 1-based, in UTF-16 code units of the query text. */
   readonly column: number;
-  constructor(problem: string, offset: number) {
-    super(`${problem} at column ${offset + 1}.`);
+  constructor(problem: string, offset: number, hint = "") {
+    super(`${problem} at column ${offset + 1}.${hint && ` ${hint}`}`);
     this.name = "JsonPathSyntaxError";
     this.column = offset + 1;
   }
@@ -116,11 +116,30 @@ const isNameStart = (cp: number) =>
   (cp >= 0x80 && cp <= 0xd7ff) ||
   cp >= 0xe000;
 
+/**
+ * Syntax other JSONPath dialects accept, named with the RFC 9535 way to write
+ * it: people bring queries from those dialects, and "Unexpected '='" alone
+ * does not tell them what to write instead. Only called once parsing failed.
+ */
+function dialectHint(text: string, offset: number): string {
+  const before = text.slice(0, offset).trimEnd().at(-1) ?? "";
+  if (text.startsWith("=~", offset))
+    return "Regex literals (=~) are not JSONPath: use match(@.name, 'a.*') or search(@.name, 'a').";
+  if (text[offset] === "=" && text[offset + 1] !== "=")
+    return "Compare with ==.";
+  if (text[offset] === "(" && before === "[")
+    return "Script expressions (...) are not JSONPath: write [-1] for the last item, or a filter [?...].";
+  // After a value (a name, a number, a closing bracket), not a negative index.
+  if ("+-*/".includes(text[offset] ?? "x") && /[\w)\]'"]/.test(before))
+    return "Arithmetic (+ - * /) is not JSONPath: compare the value itself.";
+  return "";
+}
+
 /** Parse a whole query; throws JsonPathSyntaxError. */
 export function parseJsonPathQuery(text: string): JsonPathQuery {
   let at = 0;
   const fail = (problem: string, offset = at): never => {
-    throw new JsonPathSyntaxError(problem, offset);
+    throw new JsonPathSyntaxError(problem, offset, dialectHint(text, offset));
   };
   const charAt = (offset: number) => {
     const cp = text.codePointAt(offset);

@@ -448,7 +448,9 @@ describe("JSONPath: syntax errors", () => {
     expect(column("$.a[0")).toBe(6);
     expect(column("$[")).toBe(3);
     expect(column("$[?@.a == 1")).toBe(12);
-    expect(error("$[?@.a = 1]")).toBe("Unexpected '=' at column 8.");
+    expect(error("$[?@.a = 1]")).toBe(
+      "Unexpected '=' at column 8. Compare with ==.",
+    );
     expect(error("$.a b")).toBe("Unexpected 'b' at column 5.");
     expect(column("$['a]")).toBe(6);
     expect(column("$[?(@.a == 1]")).toBe(13);
@@ -575,5 +577,32 @@ describe("JSONPath: limits", () => {
     expect(
       queryJsonPath(big, parsed.ast).matches.map((m) => m.pointer),
     ).toEqual([[1498], [1499]]);
+  });
+});
+
+// Syntax that other JSONPath dialects accept: the message names the RFC 9535
+// way to write it, which the reference panel shows too.
+describe("JSONPath: other dialects' syntax", () => {
+  it("names the RFC way for a script expression", () => {
+    expect(error("$.items[(@.length-1)]")).toBe(
+      "Expected a selector at column 9. Script expressions (...) are not JSONPath: write [-1] for the last item, or a filter [?...].",
+    );
+  });
+
+  it("names match() and search() for a regex literal", () => {
+    expect(error("$.items[?@.name =~ /^a/]")).toBe(
+      "Unexpected '=' at column 17. Regex literals (=~) are not JSONPath: use match(@.name, 'a.*') or search(@.name, 'a').",
+    );
+  });
+
+  it("says arithmetic is not JSONPath", () => {
+    expect(error("$.items[?@.price-1 > 1]")).toBe(
+      "Unexpected '-' at column 17. Arithmetic (+ - * /) is not JSONPath: compare the value itself.",
+    );
+    expect(error("$.items[?@.price * 2 > 1]")).toContain("Arithmetic");
+  });
+
+  it("gives no hint to a negative index or slice", () => {
+    expect(error("$[-x]")).toBe("Expected a selector at column 3.");
   });
 });
