@@ -56,4 +56,6 @@ The owner chose a simple first release over parity with the version on the Store
 5. JWT decode.
 6. YAML in and out.
 
+7. JSONPath query in the tree search (approved 2026-12 from the query mockups, frames q1 to q7): a "$" toggle runs the search text as RFC 9535 JSONPath with the core evaluator in a disposable worker, up to the memory limit; "Only matches" (text or JSONPath) hides branches without a hit; a "Query results" details section lists the paths with Copy results and Open as new tab. Shipped in this build.
+
 Compare, Transform, Types, Table, field insights, schema, the in-page viewer and tab import with the DevTools panel are out of the first release. Their stubs stay in the tree and are not registered, so nothing unfinished shows in the UI. Each one returns only after the owner approves it again. Features that the Store version has and this release lacks are accepted as dropped.

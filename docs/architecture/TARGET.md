@@ -142,14 +142,14 @@ Frozen at the F1a commit: owners may add optional fields to their own slice, nev
 
 So parallel items cannot collide, an action may only use a shortcut of the item its id names. `registry.test.ts` fails on a duplicate id, a shortcut used twice, a shortcut outside its namespace, or one that is not canonical.
 
-| Owner     | Shortcuts                                                                            |
-| --------- | ------------------------------------------------------------------------------------ |
-| app       | `Mod+K`, `Mod+O`, `?`, `Alt+1` to `Alt+5` (modes), `Alt+T`, `Alt+R`, `Alt+B` (views) |
-| tree      | `Mod+F` (search), `Mod+Shift+E` (expand all), `Alt+ArrowUp/Down` (previous, next)    |
-| raw       | `Mod+Shift+F` (format), `Mod+.` (apply fix), `Mod+G` (go to line)                    |
-| table     | `Alt+C` (columns)                                                                    |
-| compare   | `Mod+Enter` (compare)                                                                |
-| transform | `Mod+Shift+Enter` (run)                                                              |
+| Owner     | Shortcuts                                                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| app       | `Mod+K`, `Mod+O`, `?`, `Alt+1` to `Alt+5` (modes), `Alt+T`, `Alt+R`, `Alt+B` (views)                                                                              |
+| tree      | `Mod+F` (search), `Mod+Shift+E` (expand all), `Alt+ArrowUp/Down` (previous, next), `Alt+J` (JSONPath), `Alt+O` (only matches), `Alt+Shift+C` (copy query results) |
+| raw       | `Mod+Shift+F` (format), `Mod+.` (apply fix), `Mod+G` (go to line)                                                                                                 |
+| table     | `Alt+C` (columns)                                                                                                                                                 |
+| compare   | `Mod+Enter` (compare)                                                                                                                                             |
+| transform | `Mod+Shift+Enter` (run)                                                                                                                                           |
 
 Every other owner registers no shortcut. Keys inside a focused component (arrow keys in the tree, Escape in a dialog) are handled by that component and are not registry shortcuts.
 
