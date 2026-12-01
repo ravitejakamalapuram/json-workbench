@@ -38,7 +38,8 @@ export async function runJsonPath(
   const ranges = await index.offsets(matches.map((match) => match.pointer));
   const found: { hit: SearchHit; match: QueryMatch }[] = [];
   ranges.forEach((range, at) => {
-    // The index and the value come from the same text, so a miss means it changed under us.
+    // offsets waits for the index pass, and both read the same text, so a
+    // miss means the text changed under us.
     const match = matches[at];
     if (!range || !match) return;
     found.push({

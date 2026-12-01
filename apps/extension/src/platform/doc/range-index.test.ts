@@ -176,6 +176,26 @@ describe("range index", () => {
     expect(answer).toBe("/99");
   });
 
+  it("waits for the pass to reach a value before it gives its range", async () => {
+    // A JSONPath query can end before the index pass: its results past the
+    // frontier must not read as values that do not exist.
+    const text = `[${numbers(100)}]`;
+    const source = new GatedBlob([bytesOf(text)], 20);
+    const index = new RangeIndex(source, "json", { chunkBytes: 10 });
+    const building = index.build();
+    await index.children("", 0, 1);
+
+    const asked = index.offsets(["/99", "/0", "/100"]);
+    source.release();
+    await building;
+    const start = text.indexOf(",99") + 1;
+    expect(await asked).toEqual([
+      { byteStart: start, byteEnd: start + 2 },
+      { byteStart: 1, byteEnd: 2 },
+      null,
+    ]);
+  });
+
   it("answers pointerAt at once for a byte past an invalid document's error", async () => {
     const index = new RangeIndex(
       new Blob([bytesOf("[1,2 3,4,5,6,7,8,9]")]),
