@@ -109,7 +109,7 @@ describe("Only matches", () => {
     );
     search().focus();
     await user.keyboard("{Escape}");
-    expect(search().value).toBe("");
+    expect((search() as HTMLInputElement).value).toBe("");
     await waitFor(() => expect(rows()).toContain("/status"));
     expect(screen.queryByText(/hidden by/)).toBeNull();
     await user.keyboard("{Escape}");
