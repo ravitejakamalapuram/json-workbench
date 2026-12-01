@@ -13,6 +13,10 @@ export function iRegexpSource(pattern: string): string | null {
   const chars = [...pattern];
   let i = 0;
   let out = "";
+  // Group nesting past this is not I-Regexp for this engine: deeper patterns
+  // would overflow the stack of this parser or of RegExp.
+  const MAX_GROUP_DEPTH = 256;
+  let depth = 0;
 
   // Characters that are not NormalChar; '^' and '$' are, but JS reads them as anchors.
   const SPECIAL = new Set([..."()*+.?[\\]{|}"]);
@@ -83,9 +87,11 @@ export function iRegexpSource(pattern: string): string | null {
     const c = chars[i];
     if (c === undefined) return false;
     if (c === "(") {
+      if (++depth > MAX_GROUP_DEPTH) return false;
       i += 1;
       out += "(?:";
       if (!regexp() || chars[i] !== ")") return false;
+      depth -= 1;
       i += 1;
       out += ")";
       return true;

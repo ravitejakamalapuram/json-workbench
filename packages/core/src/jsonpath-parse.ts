@@ -103,6 +103,7 @@ const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 const FUNCTION_NAME = /[a-z][a-z0-9_]*/y;
 /** Nested expressions allowed; far beyond any hand-written query, far below the stack. */
 const MAX_DEPTH = 128;
+const MAX_SEGMENTS = 256;
 
 const isDigit = (c: string | undefined) =>
   c !== undefined && c >= "0" && c <= "9";
@@ -226,8 +227,13 @@ export function parseJsonPathQuery(text: string): JsonPathQuery {
       if (c === "\\") out += escape(quote);
       else if (c < " ") return fail("Control characters must be escaped");
       else {
-        out += c;
-        at += 1;
+        // A valid pair reads as one code point above U+FFFF; a lone half does not.
+        const code = text.codePointAt(at) ?? 0;
+        if (code >= 0xd800 && code <= 0xdfff)
+          return fail("An unpaired surrogate is not allowed in a string");
+        const ch = String.fromCodePoint(code);
+        out += ch;
+        at += ch.length;
       }
     }
   };
@@ -508,6 +514,12 @@ export function parseJsonPathQuery(text: string): JsonPathQuery {
     for (;;) {
       const save = at;
       skip();
+      // Each segment adds a generator level when the query runs.
+      if (
+        segments.length >= MAX_SEGMENTS &&
+        (text[at] === "." || text[at] === "[")
+      )
+        fail(`Too many segments (over ${MAX_SEGMENTS})`);
       if (text.startsWith("..", at)) {
         at += 2;
         const selectors =

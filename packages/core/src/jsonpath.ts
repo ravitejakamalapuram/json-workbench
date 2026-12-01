@@ -1,6 +1,6 @@
 // RFC 9535 JSONPath evaluator over the core's lossless values. Nodes are
 // produced lazily, in the RFC's document order, so a capped query stops early.
-import { isLosslessNumber } from "lossless-json";
+import { LosslessNumber } from "lossless-json";
 import {
   JsonPathSyntaxError,
   parseJsonPathQuery,
@@ -75,12 +75,12 @@ function pointerOf(path: PathLink | null): JsonPathSegment[] {
 }
 
 const isNumber = (value: Value): value is JsonNumber =>
-  typeof value === "number" || isLosslessNumber(value);
+  typeof value === "number" || value instanceof LosslessNumber;
 const isObject = (value: Value): value is JsonObject =>
   value !== null &&
   typeof value === "object" &&
   !Array.isArray(value) &&
-  !isLosslessNumber(value);
+  !(value instanceof LosslessNumber);
 
 function* children(node: Node): Generator<Node> {
   const { value, path } = node;
@@ -205,9 +205,15 @@ function evaluator(root: JsonValue) {
       return isObject(value) ? Object.keys(value).length : NOTHING;
     }
     if (arg.kind !== "query") return NOTHING;
-    const nodes = [...run(arg.query, current)];
-    if (expr.name === "count") return nodes.length;
-    return nodes.length === 1 ? (nodes[0] as Node).value : NOTHING;
+    let seen = 0;
+    let only: Value = NOTHING;
+    for (const node of run(arg.query, current)) {
+      seen += 1;
+      if (expr.name === "count") continue;
+      if (seen > 1) return NOTHING; // value() of more than one node
+      only = node.value;
+    }
+    return expr.name === "count" ? seen : only;
   }
 
   /** An I-Regexp (RFC 9485) as a JS RegExp, or null when it is not one. */
@@ -231,9 +237,22 @@ function evaluator(root: JsonValue) {
   function test(expr: JsonPathExpr, current: JsonValue): boolean {
     switch (expr.kind) {
       case "or":
-        return test(expr.left, current) || test(expr.right, current);
-      case "and":
-        return test(expr.left, current) && test(expr.right, current);
+      case "and": {
+        // A long a && b && c chain nests down the left side: walk it in a loop,
+        // left to right, so the chain's length cannot overflow the stack.
+        const kind = expr.kind;
+        const rights: JsonPathExpr[] = [];
+        let node: JsonPathExpr = expr;
+        while (node.kind === kind) {
+          rights.push(node.right);
+          node = node.left;
+        }
+        const stop = kind === "or";
+        if (test(node, current) === stop) return stop;
+        for (let i = rights.length - 1; i >= 0; i -= 1)
+          if (test(rights[i] as JsonPathExpr, current) === stop) return stop;
+        return !stop;
+      }
       case "not":
         return !test(expr.expr, current);
       case "compare":
@@ -324,17 +343,17 @@ function compareScalars(a: string, b: string): number {
 }
 
 /** A number as sign × 0.digits × 10^exp, with no leading or trailing zero digits. */
-function decimal(n: JsonNumber): { sign: number; digits: string; exp: number } {
+function decimal(n: JsonNumber): { sign: number; digits: string; exp: bigint } {
   const text = typeof n === "number" ? String(n) : n.value;
   const [, minus = "", int = "", frac = "", exp = "0"] =
     /^(-?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(text) ?? [];
   const all = int + frac;
   const lead = all.search(/[1-9]/);
-  if (lead < 0) return { sign: 0, digits: "", exp: 0 };
+  if (lead < 0) return { sign: 0, digits: "", exp: 0n };
   return {
     sign: minus ? -1 : 1,
     digits: all.slice(lead).replace(/0+$/, ""),
-    exp: Number(exp) + int.length - lead,
+    exp: BigInt(exp) + BigInt(int.length - lead), // exact beyond 2^53
   };
 }
 
@@ -346,7 +365,9 @@ function compareNumbers(a: JsonNumber, b: JsonNumber): number {
   if (x.sign !== y.sign) return x.sign - y.sign;
   const magnitude =
     x.exp !== y.exp
-      ? x.exp - y.exp
+      ? x.exp < y.exp
+        ? -1
+        : 1
       : x.digits === y.digits
         ? 0
         : x.digits < y.digits
