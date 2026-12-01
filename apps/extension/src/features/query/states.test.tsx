@@ -67,6 +67,8 @@ describe("JSONPath states", () => {
     expect(hasMatches()).toBe(true);
     await user.keyboard("{Enter}");
     await run("tree.nextMatch");
+    // Going to a hit is asynchronous; give a step the time it would take.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(selected(store)).toBe("/items/0/price");
   });
 

@@ -152,24 +152,35 @@ export function withAll(root: OpenNode, path: Path): OpenNode {
   return path.length === 0 ? all : replace(root, path, all);
 }
 
-/** One hit, as the containers on the way down to it: each one's size and the position taken under it. */
-export type HitTrail = readonly {
+type Container = {
   readonly pointer: Pointer;
   readonly total: number;
   readonly final: boolean;
+};
+
+/**
+ * One hit, as the containers on the way down to it: each one's size and the
+ * position taken under it. The last step carries the hit itself when it is a
+ * container, which then shows open.
+ */
+export type HitTrail = readonly (Container & {
   readonly position: number;
-}[];
+  readonly hit?: Container;
+})[];
 
 type Draft = {
-  readonly step: HitTrail[number];
-  /** Positions on the way to a hit; null for a hit that is not also on the way to another. */
+  readonly step: Container;
+  /** Positions on the way to a hit; null for a scalar hit that is not also on the way to another. */
   readonly below: Map<number, Draft | null>;
+  /** A hit: it lists all its children, not only those on the way to other hits. */
+  all: boolean;
 };
 
 /**
  * "Only matches": the root open down to every hit, each container listing only
- * the children on the way to one. The hits themselves stay closed. Null when
- * there is nothing to filter (no hits, or the root itself is one).
+ * the children on the way to one. A hit that is a container opens one level
+ * with all its children (mockup q1); that is one page each, and hits are
+ * capped. Null when there is nothing to filter (no hits, or the root itself is one).
  */
 export function onlyRows(
   index: DocumentIndex,
@@ -178,22 +189,23 @@ export function onlyRows(
   let root: Draft | undefined;
   for (const trail of trails) {
     if (trail.length === 0) return null;
-    root ??= { step: trail[0]!, below: new Map() };
+    root ??= { step: trail[0]!, below: new Map(), all: false };
     let draft = root;
     trail.forEach((step, at) => {
-      const next = trail[at + 1];
+      const next = trail[at + 1] ?? step.hit;
       const known = draft.below.get(step.position);
       if (!next) {
         if (known === undefined) draft.below.set(step.position, null);
         return;
       }
-      const child = known ?? { step: next, below: new Map() };
+      const child = known ?? { step: next, below: new Map(), all: false };
+      if (!trail[at + 1]) child.all = true;
       draft.below.set(step.position, child);
       draft = child;
     });
   }
   if (!root) return null;
-  const build = ({ step, below }: Draft): OpenNode =>
+  const build = ({ step, below, all }: Draft): OpenNode =>
     openNode(
       { index, via: [], pointer: step.pointer },
       step.total,
@@ -201,7 +213,7 @@ export function onlyRows(
       [...below]
         .flatMap(([at, child]) => (child ? [[at, build(child)] as const] : []))
         .sort(([a], [b]) => a - b),
-      [...below.keys()].sort((a, b) => a - b),
+      all ? undefined : [...below.keys()].sort((a, b) => a - b),
     );
   return build(root);
 }

@@ -107,16 +107,73 @@ describe("Only matches", () => {
     expect(only().getAttribute("aria-pressed")).toBe("false");
     await user.click(only());
     expect(only().getAttribute("aria-pressed")).toBe("true");
+    // Each hit shows open, its children all listed (mockup q1).
     await waitFor(() =>
-      expect(rows()).toEqual(["", "/items", "/items/0", "/items/2"]),
+      expect(rows()).toEqual([
+        "",
+        "/items",
+        "/items/0",
+        "/items/0/sku",
+        "/items/0/price",
+        "/items/0/qty",
+        "/items/2",
+        "/items/2/sku",
+        "/items/2/price",
+        "/items/2/qty",
+      ]),
     );
     expect(
       screen.getByText("3 keys and 1 item hidden by “Only matches”"),
     ).toBeDefined();
-    // A hit opens like any row, and its children show.
     await user.click(only());
     await waitFor(() => expect(rows()).toContain("/status"));
     expect(screen.queryByText(/hidden by/)).toBeNull();
+  });
+
+  it("does not count the children of an open hit as hidden", async () => {
+    const user = userEvent.setup();
+    await showTree();
+    await user.click(dollar());
+    // Hits /items (it has an item [1]) and /items/0 under it.
+    await user.type(search(), literal("$..[?@.price == 79 || @[1]]"));
+    await waitFor(() => expect(count().textContent).toBe("1 of 2"));
+    await user.click(only());
+    await waitFor(() => expect(rows()).toContain("/items/2"));
+    expect(screen.getByText("3 keys hidden by “Only matches”")).toBeDefined();
+  });
+
+  it("lists a hidden row's siblings again when it is revealed under the filter", async () => {
+    const user = userEvent.setup();
+    const { store } = await showTree();
+    await user.click(dollar());
+    await user.type(search(), "$.id");
+    await waitFor(() => expect(count().textContent).toBe("1 of 1"));
+    await user.click(only());
+    await waitFor(() => expect(rows()).toEqual(["", "/id"]));
+    const docId = store.getState().activeDocId ?? "";
+    act(() => store.getState().select({ docId, pointer: "/customer/email" }));
+    await waitFor(() => expect(rows()).toContain("/customer/email"));
+    expect(rows()).toContain("/status");
+  });
+
+  it("gives the person's own tree back after a tab switch under the filter", async () => {
+    const user = userEvent.setup();
+    const { store } = await showTree();
+    const [first] = store.getState().docs;
+    const docId = first!.id;
+    // The person's own tree: /customer open.
+    act(() => store.getState().select({ docId, pointer: "/customer/email" }));
+    await waitFor(() => expect(rows()).toContain("/customer/email"));
+    await user.click(dollar());
+    await user.type(search(), "$.id");
+    await waitFor(() => expect(count().textContent).toBe("1 of 1"));
+    await user.click(only());
+    await waitFor(() => expect(rows()).toEqual(["", "/id"]));
+    await openText(store, "[1,2]", { name: "other.json" });
+    act(() => store.getState().setActiveDocument(docId));
+    await waitFor(() => expect(rows()).toEqual(["", "/id"]));
+    await user.click(only());
+    await waitFor(() => expect(rows()).toContain("/customer/email"));
   });
 
   it("treats a match on a JSONL document's root as the document, not its first record", async () => {

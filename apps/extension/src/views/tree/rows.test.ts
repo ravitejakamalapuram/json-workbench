@@ -138,6 +138,20 @@ describe("only the rows on the way to hits", () => {
     expect(rowAt(withAll(filtered, []), 1)?.path).toEqual([0]);
   });
 
+  it("opens a hit that is a container one level, listing all its children (mockup q1)", () => {
+    const hit = { pointer: "/items/0", total: 3, final: true };
+    const opened = onlyRows(index, [
+      [trail("", 7, 3), { ...trail("/items", 3, 0), hit }],
+      [trail("", 7, 3), trail("/items", 3, 2)],
+    ])!;
+    // root, 3, 3/0 and its three children, 3/2.
+    expect(rowCount(opened)).toBe(7);
+    expect(Array.from({ length: 7 }, (_, i) => rowAt(opened, i)?.path)).toEqual(
+      [[], [3], [3, 0], [3, 0, 0], [3, 0, 1], [3, 0, 2], [3, 2]],
+    );
+    expect(findOpen(opened, [3, 0])?.only).toBeUndefined();
+  });
+
   it("has nothing to filter when the root itself is a hit", () => {
     expect(onlyRows(index, [[]])).toBeNull();
     expect(onlyRows(index, [])).toBeNull();

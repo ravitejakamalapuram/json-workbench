@@ -35,9 +35,16 @@ async function trailsOf(
   };
   const trails = await Promise.all(
     [...pointers].map(async (pointer) => {
-      const positions = (await index.locate(pointer)) ?? [];
+      const [positions = [], hit] = await Promise.all([
+        index.locate(pointer).then((found) => found ?? undefined),
+        nodeAt(pointer),
+      ]);
       // Escaped segments as written, so each ancestor's pointer is a prefix of the hit's.
       const segments = pointer.split("/").slice(1);
+      // A container hit shows open (rows.ts onlyRows); its children are not hidden.
+      const opens =
+        (hit?.kind === "object" || hit?.kind === "array") &&
+        positions.length > 0;
       return Promise.all(
         positions.map(async (position, depth): Promise<Step> => {
           const at =
@@ -50,6 +57,14 @@ async function trailsOf(
             final: node?.childCount !== undefined,
             position,
             kind: node?.kind,
+            ...(opens &&
+              depth === positions.length - 1 && {
+                hit: {
+                  pointer,
+                  total: hit.childCount ?? 0,
+                  final: hit.childCount !== undefined,
+                },
+              }),
           };
         }),
       );
@@ -64,6 +79,8 @@ async function trailsOf(
   let keys = 0;
   let items = 0;
   for (const { step, positions } of shown.values()) {
+    // A hit lists all its children (it shows open), so it hides none.
+    if (pointers.has(step.pointer)) continue;
     const gone = step.total - positions.size;
     if (step.kind === "array") items += gone;
     else keys += gone;
