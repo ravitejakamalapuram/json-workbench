@@ -108,7 +108,10 @@ describe("registry", () => {
   it("lists modes, views and details sections in display order", () => {
     expect(registry.modes.map((m) => m.id)).toEqual(["jwt"]);
     expect(registry.views.map((v) => v.id)).toEqual(["tree", "raw"]);
-    expect(registry.details.map((d) => d.id)).toEqual(["raw-problem"]);
+    expect(registry.details.map((d) => d.id)).toEqual([
+      "query-results",
+      "raw-problem",
+    ]);
   });
 
   it("switches modes with Alt+1 onwards in rail order", () => {

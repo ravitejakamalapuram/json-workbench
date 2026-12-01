@@ -100,3 +100,38 @@
 .query-examples-keys {
   font: var(--type-caption);
 }
+
+.query-results {
+  margin: var(--space-1) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.query-result {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.query-result:hover,
+.query-result[aria-current="true"] {
+  background: var(--selected);
+}
+
+/* The side panel's results, under the tree (mockup q7). */
+.query-strip {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.query-strip p {
+  margin: 0;
+}

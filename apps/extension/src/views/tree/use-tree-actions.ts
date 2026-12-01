@@ -4,7 +4,12 @@
 import { useCallback, type RefObject } from "react";
 import { useActionHandler } from "../../app/ui/action-handlers";
 import { EXPAND_ALL_JSON, EXPAND_JSON } from "../../features/embedded";
-import { LIMITS, type DocumentIndex } from "../../platform/types";
+import { useResultActions } from "../../features/query/QueryResults";
+import {
+  LIMITS,
+  type DocumentIndex,
+  type DocumentModel,
+} from "../../platform/types";
 import { TREE_ACTIONS } from "./actions";
 import {
   focusSearch,
@@ -33,8 +38,20 @@ export function useTreeActions(
   model: TreeModel,
   /** The active row's path, read when an action runs, and what a collapse hands the selection over with. */
   active: { activeRef: RefObject<Path | null>; settle: () => void },
+  doc: DocumentModel,
 ) {
   const { activeRef, settle } = active;
+  const { copy } = useResultActions(doc, index);
+  useActionHandler(
+    TREE_ACTIONS.copyResults,
+    useCallback(
+      () =>
+        copy().then(setNotice, (error: unknown) =>
+          setNotice(error instanceof Error ? error.message : String(error)),
+        ),
+      [copy],
+    ),
+  );
   useActionHandler(
     TREE_ACTIONS.search,
     useCallback(() => focusSearch(index), [index]),

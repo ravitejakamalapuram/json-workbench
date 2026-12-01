@@ -14,6 +14,10 @@ import { EXPAND_JSON } from "../../features/embedded";
 import { fullText } from "../../features/embedded/full-text";
 import { hiddenText, useOnlyMatches } from "../../features/query/only-matches";
 import { QueryBanner } from "../../features/query/QueryBanner";
+import {
+  QueryResultsStrip,
+  useSidePanel,
+} from "../../features/query/QueryResults";
 import type {
   Action,
   DocumentIndex,
@@ -122,7 +126,8 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
     useCallback((pointer: Pointer) => void goTo({ via: [], pointer }), [goTo]),
   );
 
-  useTreeActions(index, model, active);
+  useTreeActions(index, model, active, doc);
+  const sidePanel = useSidePanel();
   const hidden = useOnlyMatches(index, model);
   const hiddenNote = hidden ? hiddenText(hidden) : "";
 
@@ -244,6 +249,7 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
         />
       </div>
       {hiddenNote && <p className="tree-hidden">{hiddenNote}</p>}
+      {sidePanel && <QueryResultsStrip doc={doc} index={index} />}
     </div>
   );
 }

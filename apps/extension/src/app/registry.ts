@@ -3,6 +3,7 @@
 // file imports them once, so building an item never edits a shared file.
 import { embeddedActions } from "../features/embedded";
 import { jwtActions, jwtMode } from "../features/jwt";
+import { queryResultsDetails } from "../features/query";
 import { yamlActions } from "../features/yaml";
 import type { Registry } from "../platform/types";
 import { rawProblemDetails, rawView } from "../views/raw";
@@ -23,7 +24,7 @@ export const registry: Registry = {
   modes,
   views,
   /** Stacked under the shell's Selected block, in this order. */
-  details: [rawProblemDetails],
+  details: [queryResultsDetails, rawProblemDetails],
   actions: [
     ...coreActions(modes, views),
     ...shellActions,
