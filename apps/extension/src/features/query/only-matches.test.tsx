@@ -62,6 +62,26 @@ describe("Only matches", () => {
     expect(screen.getByText("3 keys hidden by “Only matches”")).toBeDefined();
   });
 
+  it("counts the hidden keys again when a revealed root is collapsed and reopened", async () => {
+    const user = userEvent.setup();
+    const { store } = await showTree();
+    await user.click(dollar());
+    await user.type(search(), "$.id");
+    await waitFor(() => expect(count().textContent).toBe("1 of 1"));
+    await user.click(only());
+    await waitFor(() => expect(rows()).toEqual(["", "/id"]));
+    const docId = store.getState().activeDocId ?? "";
+    act(() => store.getState().select({ docId, pointer: "/customer/email" }));
+    await waitFor(() => expect(rows()).toContain("/customer/email"));
+    expect(screen.queryByText(/hidden by/)).toBeNull();
+    const toggle = () => row("")!.querySelector(".tree-toggle")!;
+    await user.click(toggle());
+    await waitFor(() => expect(rows()).toEqual([""]));
+    await user.click(toggle());
+    await waitFor(() => expect(rows()).toEqual(["", "/id"]));
+    expect(screen.getByText("3 keys hidden by “Only matches”")).toBeDefined();
+  });
+
   it("shows the hit the person stepped to when the filter goes off", async () => {
     const user = userEvent.setup();
     const items = Array.from({ length: 400 }, (_, i) =>

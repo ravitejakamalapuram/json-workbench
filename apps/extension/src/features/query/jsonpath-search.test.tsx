@@ -40,6 +40,18 @@ describe("JSONPath in the tree search", () => {
     expect(count().getAttribute("role")).toBe("status");
   });
 
+  it("says so when a pattern nests groups deeper than the engine runs", async () => {
+    const user = userEvent.setup();
+    await showTree();
+    await user.click(dollar());
+    await user.click(search());
+    const pattern = "(".repeat(257) + "a" + ")".repeat(257);
+    await user.paste(`$..[?match(@, '${pattern}')]`);
+    await waitFor(() =>
+      expect(count().textContent).toMatch(/nests groups more than 256 deep/),
+    );
+  });
+
   it("steps through results with Enter, Shift+Enter and Alt+Arrow like text matches", async () => {
     const user = userEvent.setup();
     const { store } = await showTree();
