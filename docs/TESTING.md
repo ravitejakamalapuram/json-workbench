@@ -15,7 +15,7 @@ Worker protocol, parser-to-profiler flow, pipeline execution (core, CLI and VS C
 Two Playwright specs load the built, unpacked `apps/extension/dist` in Chromium, the way a user installs it (`CHROMIUM_PATH` names a full Chromium build, `JWB_SKIP_BUILD=1` reuses the build; `tests/e2e_support.py` has the launcher):
 
 - `tests/smoke_extension.py` is the CI gate: Chrome accepts the manifest and starts the service worker, the permissions are exactly the audited list, the CSP blocks a request, a remote stylesheet, media and a prefetch to another origin, every registered mode and view mounts without a console error, and the layout fits the 400 px side panel.
-- `tests/acceptance_extension.py` is the first-release user journey and is not a CI gate: open a file → tree (a number above 2^64 digit for digit, expand, search) → Raw error with "Line N, column M" and a one-click fix → export JSON and CSV → narrow side panel → dark theme. JWT and YAML steps will be added when those features land.
+- `tests/acceptance_extension.py` is the first-release user journey and is not a CI gate: open a file → tree (a number above 2^64 digit for digit, expand, search) → Raw error with "Line N, column M" and a one-click fix → export JSON and CSV → Compare from the palette with a pasted right side (one added item at index 0 and a big-number change, Alt+Down stepping, Copy as JSON Patch with every digit, Escape back) → narrow side panel → dark theme. JWT and YAML steps will be added when those features land.
 
 ### Performance
 
