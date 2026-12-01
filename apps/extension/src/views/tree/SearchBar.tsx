@@ -5,11 +5,14 @@ import {
   type KeyboardEvent,
 } from "react";
 import {
-  LIMITS,
-  type DocumentIndex,
-  type SearchQuery,
-  MiB,
-} from "../../platform/types";
+  EXAMPLES_ID,
+  ExampleList,
+  optionId,
+  useExamplePicker,
+} from "../../features/query/Examples";
+import { bannerOf, QUERY_BANNER_ID } from "../../features/query/QueryBanner";
+import type { DocumentIndex, SearchQuery } from "../../platform/types";
+import { countLabel, Skipped } from "./search-count";
 import {
   patchSearch,
   setQuery,
@@ -18,7 +21,6 @@ import {
   toggleJsonPath,
   toggleOnlyMatches,
   useSearch,
-  type SearchState,
 } from "./search";
 
 export const SEARCH_ROW_ID = "tree-search-row";
@@ -46,52 +48,6 @@ const SCOPES: readonly { value: SearchQuery["scope"]; label: string }[] = [
   { value: "values", label: "Values" },
 ];
 
-function countLabel({
-  hits,
-  phase,
-  capped,
-  error,
-  current,
-  progress,
-  syntax,
-  tooLarge,
-}: SearchState) {
-  if (syntax) return "Invalid";
-  if (tooLarge !== null) return "Too large";
-  if (error) return error;
-  const share = phase === "running" && progress !== null ? ` ${progress}%` : "";
-  if (hits.length === 0)
-    return phase === "running"
-      ? `Searching…${share}`
-      : phase === "done"
-        ? "No matches"
-        : phase === "stopped"
-          ? "Stopped"
-          : "";
-  // A stopped search may have had more to find, as a capped one does.
-  const total = `${hits.length.toLocaleString("en-US")}${capped || phase === "stopped" ? "+" : ""}`;
-  const shown =
-    current < 0
-      ? total
-      : `${(current + 1).toLocaleString("en-US")} of ${total}`;
-  return share ? `${shown} ·${share}` : shown;
-}
-
-/** What the worker left out, said so a screen reader gets the whole sentence and the toolbar stays short. */
-function Skipped({ count }: { readonly count: number }) {
-  if (count === 0) return null;
-  const size = `${LIMITS.searchTokenBytes / MiB} MB`;
-  const noun = count === 1 ? "value" : "values";
-  return (
-    <>
-      <span aria-hidden="true">{` · ${count.toLocaleString("en-US")} skipped`}</span>
-      <span className="visually-hidden">
-        {`; ${count.toLocaleString("en-US")} ${noun} over ${size} ${count === 1 ? "was" : "were"} not searched`}
-      </span>
-    </>
-  );
-}
-
 type SearchBarProps = {
   /** The index searched, which owns the search state. */
   readonly index: DocumentIndex;
@@ -103,6 +59,7 @@ export function SearchBar({ index, layout }: SearchBarProps) {
   const state = useSearch(index, (s) => s);
   const { query, hits, wantsFocus, jsonPath } = state;
   const input = useRef<HTMLInputElement>(null);
+  const picker = useExamplePicker(index);
 
   useEffect(() => {
     if (!wantsFocus) return;
@@ -111,8 +68,12 @@ export function SearchBar({ index, layout }: SearchBarProps) {
     patchSearch(index, { wantsFocus: false });
   }, [wantsFocus, index]);
 
+  // Escape closes the examples, then stops a running search, then clears or closes.
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter") stepMatch(index, event.shiftKey ? -1 : 1);
+    if (picker.onKey(event)) void 0;
+    else if (event.key === "Enter") stepMatch(index, event.shiftKey ? -1 : 1);
+    else if (event.key === "Escape" && state.phase === "running")
+      stopSearch(index);
     else if (event.key === "Escape" && layout === "row")
       patchSearch(index, { open: false });
     else if (event.key === "Escape") setQuery(index, { text: "" });
@@ -133,10 +94,23 @@ export function SearchBar({ index, layout }: SearchBarProps) {
         aria-label={jsonPath ? "JSONPath query" : "Search the tree"}
         placeholder={jsonPath ? "$.path or $..key" : "Search"}
         spellCheck={false}
+        // With $ on, the box offers examples as a combobox does.
+        role={jsonPath ? "combobox" : undefined}
+        aria-autocomplete={jsonPath ? "list" : undefined}
+        aria-expanded={jsonPath ? picker.shown : undefined}
+        aria-controls={picker.shown ? EXAMPLES_ID : undefined}
+        aria-activedescendant={
+          picker.shown && picker.active >= 0
+            ? optionId(picker.active)
+            : undefined
+        }
+        aria-invalid={jsonPath && state.syntax ? true : undefined}
+        aria-describedby={bannerOf(state) ? QUERY_BANNER_ID : undefined}
         value={query.text}
         onChange={(event) => setQuery(index, { text: event.target.value })}
         onKeyDown={onKeyDown}
       />
+      <ExampleList picker={picker} />
       <button
         type="button"
         className="tree-search-option"
@@ -166,7 +140,11 @@ export function SearchBar({ index, layout }: SearchBarProps) {
         aria-pressed={jsonPath}
         aria-label="JSONPath"
         title="JSONPath (Alt+J)"
-        onClick={() => toggleJsonPath(index)}
+        onClick={() => {
+          toggleJsonPath(index);
+          // The query (or the examples) is what comes next.
+          input.current?.focus();
+        }}
       >
         $
       </button>

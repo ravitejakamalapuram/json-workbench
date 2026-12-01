@@ -2,17 +2,19 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runAction } from "../../app/actions";
-import { useAppStore } from "../../store";
 import { fakeWorker } from "../../testing/fake-worker";
-import {
-  createTestStore,
-  openText,
-  renderWithStore,
-} from "../../testing/render";
-import { treeView } from "../../views/tree";
+import { openText } from "../../testing/render";
 import { queryHandlers } from "./query-ops";
 import { spawnQueryWorker } from "./spawn";
+import {
+  count,
+  dollar,
+  literal,
+  run,
+  search,
+  selected,
+  showTree,
+} from "./test-view";
 
 // No global Worker in tests: the query worker runs the real handlers in-process.
 vi.mock("./spawn", () => ({ spawnQueryWorker: vi.fn() }));
@@ -23,51 +25,6 @@ beforeEach(() => {
   );
 });
 afterEach(cleanup);
-
-/** The toolbar and the tree of the front document, as DocumentView lays them out. */
-function FrontView() {
-  const doc = useAppStore((state) =>
-    state.docs.find((d) => d.id === state.activeDocId),
-  );
-  if (!doc || !treeView.Toolbar) return null;
-  return (
-    <>
-      <treeView.Toolbar doc={doc} />
-      <treeView.Component doc={doc} />
-    </>
-  );
-}
-
-export const ORDER =
-  '{"id":48213,"status":"paid","customer":{"email":"a@b.c"},"items":[{"sku":"KB-104","price":79.0,"qty":2},{"sku":"MS-2","price":9.5,"qty":1},{"sku":"HD-900","price":41.4,"qty":1}]}';
-
-async function showTree() {
-  const store = createTestStore();
-  await openText(store, ORDER, { name: "orders.json" });
-  const result = renderWithStore(<FrontView />, { store });
-  await screen.findAllByTestId("tree-row");
-  await run("tree.search");
-  return result;
-}
-
-const search = () => screen.getByTestId("tree-search");
-/** user.type reads "[" and "{" as key names; doubled they type themselves. */
-const literal = (text: string) => text.replace(/[[{]/g, "$&$&");
-const count = () => screen.getByTestId("tree-search-count");
-const dollar = () => screen.getByRole("button", { name: "JSONPath" });
-const selected = (store: ReturnType<typeof createTestStore>) =>
-  store.getState().selection?.pointer;
-const run = (id: string) =>
-  act(() =>
-    runAction(
-      treeView.actions!.find((a) => a.id === id)!,
-      {
-        state: {} as never,
-        doc: undefined,
-        node: undefined,
-      },
-    ),
-  );
 
 describe("JSONPath in the tree search", () => {
   it("reads the text as a JSONPath when $ is pressed and goes to the first result", async () => {

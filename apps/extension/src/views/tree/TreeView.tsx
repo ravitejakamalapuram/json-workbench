@@ -13,6 +13,7 @@ import { VirtualList, type VirtualListHandle } from "../../app/ui/VirtualList";
 import { EXPAND_JSON } from "../../features/embedded";
 import { fullText } from "../../features/embedded/full-text";
 import { hiddenText, useOnlyMatches } from "../../features/query/only-matches";
+import { QueryBanner } from "../../features/query/QueryBanner";
 import type {
   Action,
   DocumentIndex,
@@ -226,6 +227,7 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
   return (
     <div className="tree">
       {!inline && searchOpen && <SearchBar index={index} layout="row" />}
+      <QueryBanner index={index} />
       <div
         ref={box}
         className="tree-list"
