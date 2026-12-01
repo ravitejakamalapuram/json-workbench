@@ -28,3 +28,4 @@ export * from "./embedded";
 export * from "./render";
 export * from "./syntax-messages";
 export * from "./jsonpath";
+export * from "./compare";

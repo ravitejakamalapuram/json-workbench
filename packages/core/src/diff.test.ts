@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyJsonPatch, diffJson, toJsonPatch } from "./diff";
+import { parseJsonValue } from "./parse-value";
+import type { JsonValue } from "./types";
 
 describe("JSON diff", () => {
   it("round-trips a diff as a JSON Patch that reproduces the target", () => {
@@ -34,5 +36,37 @@ describe("JSON diff", () => {
       active: true,
       backup: { id: 2 },
     });
+  });
+
+  it("compares types before text", () => {
+    expect(
+      diffJson({ a: "79" }, parseJsonValue('{"a":79}') as JsonValue),
+    ).toHaveLength(1);
+    expect(diffJson(1, [1])).toEqual([
+      { op: "replace", path: "", from: 1, value: [1] },
+    ]);
+    expect(() =>
+      applyJsonPatch({ a: "1" }, [{ op: "test", path: "/a", value: 1 }]),
+    ).toThrow("JSON Patch test failed");
+  });
+
+  it("replaces in arrays and at the root instead of inserting", () => {
+    expect(
+      applyJsonPatch([1, 2, 3], [{ op: "replace", path: "/1", value: 9 }]),
+    ).toEqual([1, 9, 3]);
+    expect(
+      applyJsonPatch({ a: 1 }, [{ op: "replace", path: "", value: 2 }]),
+    ).toBe(2);
+    expect(() =>
+      applyJsonPatch([1], [{ op: "replace", path: "/1", value: 2 }]),
+    ).toThrow();
+    expect(() =>
+      applyJsonPatch({}, [{ op: "replace", path: "/a", value: 2 }]),
+    ).toThrow();
+    const left = [1, 2, 3, 4];
+    const right = [1, 4];
+    expect(applyJsonPatch(left, toJsonPatch(diffJson(left, right)))).toEqual(
+      right,
+    );
   });
 });

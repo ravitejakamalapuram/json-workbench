@@ -1,4 +1,5 @@
 import { isLosslessNumber } from "lossless-json";
+import { comparisonSteps, compareJson, jsonEqual } from "./compare";
 import { decodeJsonPointerSegment, toJsonPointer } from "./paths";
 import type { JsonObject, JsonValue } from "./types";
 
@@ -25,86 +26,16 @@ export type JsonPatchOperation =
       readonly path: string;
     };
 
-function escape(value: string): string {
-  return value.replaceAll("~", "~0").replaceAll("/", "~1");
-}
-
-function same(
-  left: JsonValue | undefined,
-  right: JsonValue | undefined,
-): boolean {
-  if (left === right) return true;
-  if (isLosslessNumber(left) || isLosslessNumber(right))
-    return String(left) === String(right);
-  if (Array.isArray(left) && Array.isArray(right))
-    return (
-      left.length === right.length &&
-      left.every((item, index) => same(item, right[index]))
-    );
-  if (
-    left !== null &&
-    right !== null &&
-    typeof left === "object" &&
-    typeof right === "object" &&
-    !Array.isArray(left) &&
-    !Array.isArray(right)
-  ) {
-    const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-    return [...keys].every((key) => same(left[key], right[key]));
-  }
-  return false;
-}
-
+/**
+ * The structural diff as patch-ordered steps; a flattening of compareJson, so
+ * the CLI and VS Code report what Compare shows (array items matched in order).
+ */
 export function diffJson(
   left: JsonValue,
   right: JsonValue,
   root = "",
 ): readonly JsonDiff[] {
-  if (same(left, right)) return [];
-  if (Array.isArray(left) && Array.isArray(right)) {
-    const changes: JsonDiff[] = [];
-    const shared = Math.min(left.length, right.length);
-    for (let index = 0; index < shared; index += 1)
-      changes.push(
-        ...diffJson(left[index]!, right[index]!, `${root}/${index}`),
-      );
-    for (let index = left.length - 1; index >= right.length; index -= 1)
-      changes.push({
-        op: "remove",
-        path: `${root}/${index}`,
-        from: left[index]!,
-      });
-    for (let index = shared; index < right.length; index += 1)
-      changes.push({
-        op: "add",
-        path: `${root}/${index}`,
-        value: right[index]!,
-      });
-    return changes;
-  }
-  if (
-    left !== null &&
-    right !== null &&
-    typeof left === "object" &&
-    typeof right === "object" &&
-    !Array.isArray(left) &&
-    !Array.isArray(right) &&
-    !isLosslessNumber(left) &&
-    !isLosslessNumber(right)
-  ) {
-    const changes: JsonDiff[] = [];
-    const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-    for (const key of keys) {
-      const path = `${root}/${escape(key)}`;
-      if (!(key in right))
-        changes.push({ op: "remove", path, from: left[key]! });
-      else if (!(key in left))
-        changes.push({ op: "add", path, value: right[key]! });
-      else changes.push(...diffJson(left[key]!, right[key]!, path));
-    }
-    return changes;
-  }
-  return [{ op: "replace", path: root || "/", from: left, value: right }];
+  return comparisonSteps(compareJson(left, right), root);
 }
 
 function segments(path: string): string[] {
@@ -179,6 +110,16 @@ function addAt(value: JsonValue, path: string, next: JsonValue): JsonValue {
   return value;
 }
 
+/** RFC 6902 replace: the target must exist, and an array element is overwritten, not inserted before. */
+function replaceAt(value: JsonValue, path: string, next: JsonValue): JsonValue {
+  if (path === "") return clone(next);
+  read(value, path);
+  const { target, key } = parent(value, path);
+  if (Array.isArray(target)) target[Number(key)] = clone(next);
+  else (target as JsonObject)[key] = clone(next);
+  return value;
+}
+
 function removeAt(value: JsonValue, path: string): JsonValue {
   const { target, key } = parent(value, path);
   if (Array.isArray(target)) {
@@ -204,7 +145,7 @@ export function applyJsonPatch(
   let result = clone(input);
   for (const operation of operations) {
     if (operation.op === "test") {
-      if (!same(read(result, operation.path), operation.value))
+      if (!jsonEqual(read(result, operation.path), operation.value))
         throw new Error(`JSON Patch test failed at ${operation.path}`);
       continue;
     }
@@ -219,8 +160,10 @@ export function applyJsonPatch(
       continue;
     }
     if (operation.op === "remove") result = removeAt(result, operation.path);
-    else if (operation.op === "add" || operation.op === "replace")
+    else if (operation.op === "add")
       result = addAt(result, operation.path, operation.value);
+    else if (operation.op === "replace")
+      result = replaceAt(result, operation.path, operation.value);
   }
   return result;
 }
