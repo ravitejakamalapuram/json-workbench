@@ -31,7 +31,6 @@ function narrow(filter: string): readonly ReferenceGroup[] {
       ? group
       : {
           ...group,
-          ...group,
           entries: group.entries.filter(
             (entry) => has(entry.query, find) || has(entry.note, find),
           ),

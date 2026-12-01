@@ -78,6 +78,9 @@ describe("JSONPath reference", () => {
     const tries = within(dialog).getAllByRole("button", { name: /^Try / });
     expect(tries.map((b) => b.getAttribute("aria-label"))).toEqual([
       "Try $.items[1:3].name",
+      "Try $.items[:2].name",
+      "Try $.items[::2].name",
+      "Try $.items[::-1].name",
       "Try $.items[0:2, -1].name",
     ]);
     await user.clear(filterBox());

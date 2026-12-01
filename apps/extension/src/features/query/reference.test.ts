@@ -15,6 +15,13 @@ const entries = REFERENCE.flatMap((group) =>
 );
 
 describe("JSONPath reference", () => {
+  // About 44 mono characters fit the 400 px side panel's sheet; a longer
+  // line wraps to the left edge and the items stop reading as JSON.
+  it("lays the sample out in lines that fit the side panel", () => {
+    const long = SAMPLE.split("\n").filter((line) => line.length > 44);
+    expect(long).toEqual([]);
+  });
+
   it("covers every group the panel promises", () => {
     expect(REFERENCE.map((group) => group.title)).toEqual([
       "Basics",

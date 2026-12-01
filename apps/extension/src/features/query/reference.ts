@@ -14,10 +14,23 @@ export const SAMPLE = `{
   "it's": "quoted",
   "unit-price": 2.5,
   "items": [
-    { "name": "apple", "price": 1.5, "tags": ["fruit", "red"] },
-    { "name": "bread", "price": 3, "tags": ["bakery"], "stock": { "count": 0 } },
-    { "name": "cheese", "price": 12.0, "tags": [], "stock": { "count": 4 } },
-    { "name": "Dates", "price": 79.0, "tags": ["fruit", "dried"] }
+    {
+      "name": "apple", "price": 1.5,
+      "tags": ["fruit", "red"]
+    },
+    {
+      "name": "bread", "price": 3,
+      "tags": ["bakery"],
+      "stock": { "count": 0 }
+    },
+    {
+      "name": "cheese", "price": 12.0,
+      "tags": [], "stock": { "count": 4 }
+    },
+    {
+      "name": "Dates", "price": 79.0,
+      "tags": ["fruit", "dried"]
+    }
   ]
 }`;
 
@@ -125,17 +138,17 @@ export const REFERENCE: readonly ReferenceGroup[] = [
       },
       {
         query: "$.items[:2].name",
-        note: "Leave out start or end for the first or last.",
+        note: "A slice can leave out start or end: from the first or to the last.",
         result: '["apple","bread"]',
       },
       {
         query: "$.items[::2].name",
-        note: "A step: every second item.",
+        note: "A slice with a step: every second item.",
         result: '["apple","cheese"]',
       },
       {
         query: "$.items[::-1].name",
-        note: "A negative step goes backwards (reverse).",
+        note: "A slice with a negative step goes backwards (reverse).",
         result: '["Dates","cheese","bread","apple"]',
       },
       {

@@ -27,11 +27,14 @@
   margin: 0;
 }
 
-/* The whole sample, no inner scroller: the entries below read its items. */
+/* The whole sample, no inner scroller: the entries below read its items.
+   Its lines fit the 400 px sheet (reference.test.ts); if text is zoomed, a
+   line wraps rather than hiding a member off the sheet's edge. */
 .reference-sample {
   margin: var(--space-1) 0 var(--space-4);
   padding: var(--space-2);
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   font: var(--type-code-small);
