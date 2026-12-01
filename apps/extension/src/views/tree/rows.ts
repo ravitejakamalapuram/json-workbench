@@ -19,6 +19,8 @@ export type OpenNode = {
   readonly final: boolean;
   /** Open children by position, in position order. */
   readonly open: readonly (readonly [number, OpenNode])[];
+  /** "Only matches": the child positions shown, ascending; absent shows all `total`. Open children are always among them. */
+  readonly only?: readonly number[];
   /** Rows shown: this node and every visible descendant. */
   readonly size: number;
 };
@@ -39,10 +41,27 @@ export function openNode(
   total: number,
   final: boolean,
   open: OpenNode["open"] = [],
+  only?: readonly number[],
 ): OpenNode {
   const hidden = open.reduce((sum, [, child]) => sum + child.size - 1, 0);
-  return { source, total, final, open, size: 1 + total + hidden };
+  const shown = only?.length ?? total;
+  return {
+    source,
+    total,
+    final,
+    open,
+    ...(only && { only }),
+    size: 1 + shown + hidden,
+  };
 }
+
+/** The child rows a node lists, all or only those on the way to hits. */
+export const shownCount = (node: OpenNode) => node.only?.length ?? node.total;
+/** The position of the `k`th child row. */
+export const positionAt = (node: OpenNode, k: number) => node.only?.[k] ?? k;
+/** Which child row `position` is, or -1 when the filter hides it. */
+const rankOf = (node: OpenNode, position: number) =>
+  node.only ? node.only.indexOf(position) : position;
 
 /** A collapsed root (null) still shows its own row. */
 export function rowCount(root: OpenNode | null): number {
@@ -59,7 +78,7 @@ export function rowAt(root: OpenNode | null, index: number): RowRef | null {
 function childRowAt(node: OpenNode, offset: number, path: Path): RowRef | null {
   let hidden = 0;
   for (const [position, child] of node.open) {
-    const row = position + hidden;
+    const row = rankOf(node, position) + hidden;
     if (offset < row) break;
     if (offset === row)
       return { path: [...path, position], parent: node, node: child };
@@ -67,9 +86,9 @@ function childRowAt(node: OpenNode, offset: number, path: Path): RowRef | null {
       return childRowAt(child, offset - row - 1, [...path, position]);
     hidden += child.size - 1;
   }
-  const position = offset - hidden;
-  return position < node.total
-    ? { path: [...path, position], parent: node }
+  const k = offset - hidden;
+  return k < shownCount(node)
+    ? { path: [...path, positionAt(node, k)], parent: node }
     : null;
 }
 
@@ -79,7 +98,7 @@ export function indexOf(root: OpenNode, path: Path): number {
   let node: OpenNode | undefined = root;
   for (const position of path) {
     if (!node) throw new Error("The row's parent is not open.");
-    index += 1 + position;
+    index += 1 + rankOf(node, position);
     for (const [at, child] of node.open) {
       if (at >= position) break;
       index += child.size - 1;
@@ -122,7 +141,81 @@ function replace(
   const open = child
     ? [...others, [position, child] as const].sort(([a], [b]) => a - b)
     : others;
-  return openNode(parent.source, parent.total, parent.final, open);
+  return openNode(parent.source, parent.total, parent.final, open, parent.only);
+}
+
+/** The node at `path` listing all its children again, so a row the filter hid can be revealed. */
+export function withAll(root: OpenNode, path: Path): OpenNode {
+  const node = findOpen(root, path);
+  if (!node?.only) return root;
+  const all = openNode(node.source, node.total, node.final, node.open);
+  return path.length === 0 ? all : replace(root, path, all);
+}
+
+type Container = {
+  readonly pointer: Pointer;
+  readonly total: number;
+  readonly final: boolean;
+};
+
+/**
+ * One hit, as the containers on the way down to it: each one's size and the
+ * position taken under it. The last step carries the hit itself when it is a
+ * container, which then shows open.
+ */
+export type HitTrail = readonly (Container & {
+  readonly position: number;
+  readonly hit?: Container;
+})[];
+
+type Draft = {
+  readonly step: Container;
+  /** Positions on the way to a hit; null for a scalar hit that is not also on the way to another. */
+  readonly below: Map<number, Draft | null>;
+  /** A hit: it lists all its children, not only those on the way to other hits. */
+  all: boolean;
+};
+
+/**
+ * "Only matches": the root open down to every hit, each container listing only
+ * the children on the way to one. A hit that is a container opens one level
+ * with all its children (mockup q1); that is one page each, and hits are
+ * capped. Null when there is nothing to filter (no hits, or the root itself is one).
+ */
+export function onlyRows(
+  index: DocumentIndex,
+  trails: readonly HitTrail[],
+): OpenNode | null {
+  let root: Draft | undefined;
+  for (const trail of trails) {
+    if (trail.length === 0) return null;
+    root ??= { step: trail[0]!, below: new Map(), all: false };
+    let draft = root;
+    trail.forEach((step, at) => {
+      const next = trail[at + 1] ?? step.hit;
+      const known = draft.below.get(step.position);
+      if (!next) {
+        if (known === undefined) draft.below.set(step.position, null);
+        return;
+      }
+      const child = known ?? { step: next, below: new Map(), all: false };
+      if (!trail[at + 1]) child.all = true;
+      draft.below.set(step.position, child);
+      draft = child;
+    });
+  }
+  if (!root) return null;
+  const build = ({ step, below, all }: Draft): OpenNode =>
+    openNode(
+      { index, via: [], pointer: step.pointer },
+      step.total,
+      step.final,
+      [...below]
+        .flatMap(([at, child]) => (child ? [[at, build(child)] as const] : []))
+        .sort(([a], [b]) => a - b),
+      all ? undefined : [...below.keys()].sort((a, b) => a - b),
+    );
+  return build(root);
 }
 
 /** The embedded indexes mounted in `node`'s subtree, its own included; they must be disposed with it. */

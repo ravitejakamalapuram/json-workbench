@@ -169,6 +169,65 @@ describe("actionForKey", () => {
       ),
     ).toBe(format);
   });
+
+  it("lets a macOS text field keep a character Option types", () => {
+    const only: Action = {
+      id: "tree.onlyMatches",
+      label: "Only matches",
+      shortcut: "Alt+O",
+      yieldsToMacOption: true,
+      placement: ["palette"],
+      run: vi.fn(),
+    };
+    const input = document.createElement("input");
+    const option = (init: KeyboardEventInit & { target?: EventTarget }) =>
+      actionForKey(
+        [only],
+        key({ code: "KeyO", altKey: true, ...init }),
+        ctx,
+        true,
+      );
+    // Polish Pro types "ó", US "ø"; a dead key composes the next one.
+    expect(option({ key: "ó", target: input })).toBeUndefined();
+    expect(option({ key: "Dead", target: input })).toBeUndefined();
+    // Outside a text field, and on other systems, the shortcut stands.
+    expect(option({ key: "ø" })).toBe(only);
+    expect(
+      actionForKey(
+        [only],
+        key({ code: "KeyO", key: "o", altKey: true, target: input }),
+        ctx,
+        false,
+      ),
+    ).toBe(only);
+  });
+});
+
+describe("actionForKey on macOS", () => {
+  it("keeps the app's Alt shortcuts firing from a text field", () => {
+    const tree: Action = {
+      id: "app.view.tree",
+      label: "Tree",
+      shortcut: "Alt+T",
+      placement: ["palette"],
+      run: vi.fn(),
+    };
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    // happy-dom does not derive isContentEditable from the attribute.
+    Object.defineProperty(editor, "isContentEditable", { value: true });
+    const input = document.createElement("input");
+    for (const target of [editor, input]) {
+      expect(
+        actionForKey(
+          [tree],
+          key({ code: "KeyT", key: "†", altKey: true, target }),
+          ctx,
+          true,
+        ),
+      ).toBe(tree);
+    }
+  });
 });
 
 function SearchBox({ onSearch }: { onSearch: () => void }) {

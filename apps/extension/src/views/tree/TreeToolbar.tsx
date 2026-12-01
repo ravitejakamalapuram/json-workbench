@@ -29,7 +29,9 @@ export function TreeToolbar({ doc }: ViewProps) {
       aria-expanded={open}
       aria-controls={open ? SEARCH_ROW_ID : undefined}
       onClick={() =>
-        open ? patchSearch(index, { open: false }) : focusSearch(index)
+        open
+          ? patchSearch(index, { open: false, onlyMatches: false })
+          : focusSearch(index)
       }
     >
       Search

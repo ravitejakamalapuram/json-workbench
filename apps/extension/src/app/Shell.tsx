@@ -28,7 +28,7 @@ import { endSession, openDialog } from "./shell/session";
 import "./shell/shell.css";
 import { useGlobalShortcuts, usePasteToOpen } from "./shell/shortcuts";
 import { TabStrip } from "./shell/TabStrip";
-import { useWidth } from "./shell/use-width";
+import { useWidth } from "./ui/use-width";
 import { useActionHandler } from "./ui/action-handlers";
 import { ActionsContext } from "./ui/actions-context";
 

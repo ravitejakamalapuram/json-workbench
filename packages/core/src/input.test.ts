@@ -104,4 +104,16 @@ describe("input", () => {
       readJsonDocumentStream(chunks(["{}"]), { signal: controller.signal }),
     ).rejects.toMatchObject({ name: "AbortError" });
   });
+
+  it("stringifies an object with an isLosslessNumber member as an object", () => {
+    const value = parseJsonValue(
+      '{"item":{"isLosslessNumber":true,"n":7},"p":79.0}',
+    );
+    expect(stringifyJsonValue(value)).toBe(
+      '{"item":{"isLosslessNumber":true,"n":7},"p":79.0}',
+    );
+    expect(stringifyJsonValue([value, [], {}], true)).toBe(
+      '[\n  {\n    "item": {\n      "isLosslessNumber": true,\n      "n": 7\n    },\n    "p": 79.0\n  },\n  [],\n  {}\n]',
+    );
+  });
 });

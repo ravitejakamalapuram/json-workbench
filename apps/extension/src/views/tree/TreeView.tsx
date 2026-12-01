@@ -12,6 +12,16 @@ import { useActionList } from "../../app/ui/actions-context";
 import { VirtualList, type VirtualListHandle } from "../../app/ui/VirtualList";
 import { EXPAND_JSON } from "../../features/embedded";
 import { fullText } from "../../features/embedded/full-text";
+import {
+  hiddenCount,
+  hiddenText,
+  useOnlyMatches,
+} from "../../features/query/only-matches";
+import { QueryBanner } from "../../features/query/QueryBanner";
+import {
+  QueryResultsStrip,
+  useSidePanel,
+} from "../../features/query/QueryResults";
 import type {
   Action,
   DocumentIndex,
@@ -20,6 +30,7 @@ import type {
   ViewProps,
 } from "../../platform/types";
 import { useAppStoreApi } from "../../store";
+import { ReferenceHost } from "../../features/query/ReferenceHost";
 import { SearchBar, useInlineSearch } from "./SearchBar";
 import { useSearch, useSearchRunner } from "./search";
 import { createTreeModel, ignoreAbort, type Row } from "./tree-model";
@@ -115,11 +126,33 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
 
   const { goTo } = active;
   useSearchRunner(
+    doc,
     index,
     useCallback((pointer: Pointer) => void goTo({ via: [], pointer }), [goTo]),
   );
 
-  useTreeActions(index, model, active);
+  useTreeActions(index, model, active, doc);
+  const sidePanel = useSidePanel();
+  const hidden = useOnlyMatches(index, model);
+  // The person's own tree comes back when the filter goes, and the hit they
+  // stepped to may sit in a branch it has closed: open the way to it again.
+  const filtering = hidden !== null;
+  const wasFiltering = useRef(filtering);
+  useEffect(() => {
+    const was = wasFiltering.current;
+    wasFiltering.current = filtering;
+    if (!was || filtering) return;
+    const { selection } = store.getState();
+    if (selection?.docId === doc.id)
+      void goTo({ via: selection.via ?? [], pointer: selection.pointer });
+  }, [filtering, store, doc.id, goTo]);
+  const capped = useSearch(index, (state) =>
+    state.capped ? state.hits.length : null,
+  );
+  // Read on each render: a reveal lists a container in full again (model.version changes).
+  const hiddenNote = hidden
+    ? hiddenText(hiddenCount(hidden, model.widened()), capped)
+    : "";
 
   const markers = useMemo(() => {
     const byPointer = new Map<Pointer, Marker[]>();
@@ -222,6 +255,7 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
   return (
     <div className="tree">
       {!inline && searchOpen && <SearchBar index={index} layout="row" />}
+      <QueryBanner index={index} />
       <div
         ref={box}
         className="tree-list"
@@ -237,6 +271,9 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
           onRangeChange={onRange}
         />
       </div>
+      {hiddenNote && <p className="tree-hidden">{hiddenNote}</p>}
+      {sidePanel && <QueryResultsStrip doc={doc} index={index} />}
+      <ReferenceHost index={index} />
     </div>
   );
 }

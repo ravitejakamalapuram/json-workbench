@@ -1,4 +1,4 @@
-import { stringify as stringifyLossless } from "lossless-json";
+import { LosslessNumber } from "lossless-json";
 import { parseJsonValue } from "./parse-value";
 import { parseJsonStructure, type JsonStructureEvent } from "./structure";
 import type { JsonValue } from "./types";
@@ -48,7 +48,34 @@ export {
 
 /** Serialize JSON values while retaining LosslessNumber lexemes. */
 export function stringifyJsonValue(value: JsonValue, pretty = false): string {
-  const result = stringifyLossless(value, null, pretty ? 2 : undefined);
+  // Not lossless-json's stringify: it treats any object with a truthy
+  // isLosslessNumber member as a number, so user data could print as "[object Object]".
+  const write = (value: unknown, indent: string): string | undefined => {
+    if (value instanceof LosslessNumber) return value.toString();
+    if (value === null || typeof value !== "object")
+      return JSON.stringify(value);
+    if (typeof (value as { toJSON?: unknown }).toJSON === "function")
+      return JSON.stringify(value);
+    const inner = pretty ? `${indent}  ` : "";
+    const open = pretty ? `\n${inner}` : "";
+    const separator = pretty ? `,\n${inner}` : ",";
+    const close = pretty ? `\n${indent}` : "";
+    if (Array.isArray(value)) {
+      if (value.length === 0) return "[]";
+      const items = value.map((item: unknown) => write(item, inner) ?? "null");
+      return `[${open}${items.join(separator)}${close}]`;
+    }
+    const members: string[] = [];
+    for (const [key, item] of Object.entries(value)) {
+      const text = write(item, inner);
+      if (text !== undefined)
+        members.push(`${JSON.stringify(key)}:${pretty ? " " : ""}${text}`);
+    }
+    return members.length
+      ? `{${open}${members.join(separator)}${close}}`
+      : "{}";
+  };
+  const result = write(value, "");
   if (result === undefined) throw new Error("Unable to serialize JSON value");
   return result;
 }

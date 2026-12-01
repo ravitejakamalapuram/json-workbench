@@ -7,7 +7,11 @@
     "apps/extension/src/app/export/",
     "apps/extension/src/app/shell/"
   ],
-  "tree": ["apps/extension/src/features/embedded/"],
+  "tree": [
+    "apps/extension/src/features/embedded/",
+    "apps/extension/src/features/query/",
+    "packages/core/src/jsonpath"
+  ],
   "insights": ["apps/extension/src/features/insights/"],
   "raw": [],
   "table": ["apps/extension/src/views/table/"],

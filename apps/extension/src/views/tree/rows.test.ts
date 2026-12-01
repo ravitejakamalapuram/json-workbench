@@ -4,9 +4,11 @@ import {
   findOpen,
   indexOf,
   mountedIndexes,
+  onlyRows,
   openNode,
   rowAt,
   rowCount,
+  withAll,
   withClosed,
   withOpen,
   type OpenNode,
@@ -91,5 +93,67 @@ describe("the open tree", () => {
     const withMount = withOpen(root, [2, 0], mount);
     expect(mountedIndexes(withMount)).toEqual([embedded]);
     expect(mountedIndexes(findOpen(withMount, [0]) ?? root)).toEqual([]);
+  });
+});
+
+describe("only the rows on the way to hits", () => {
+  // {7} whose member 3 is [3] with hits at 0 and 2; member 5 {2} with a hit at 1.
+  const trail = (pointer: string, total: number, position: number) => ({
+    pointer,
+    total,
+    final: true,
+    position,
+  });
+  const filtered = onlyRows(index, [
+    [trail("", 7, 3), trail("/items", 3, 0)],
+    [trail("", 7, 3), trail("/items", 3, 2)],
+    [trail("", 7, 5), trail("/c", 2, 1)],
+  ])!;
+  //   0 root
+  //   1   3        path [3]
+  //   2     0      path [3, 0]
+  //   3     2      path [3, 2]
+  //   4   5        path [5]
+  //   5     1      path [5, 1]
+
+  it("lists only the children on the way to a hit, ancestors open", () => {
+    expect(rowCount(filtered)).toBe(6);
+    const paths = Array.from({ length: 6 }, (_, i) => rowAt(filtered, i)?.path);
+    expect(paths).toEqual([[], [3], [3, 0], [3, 2], [5], [5, 1]]);
+    expect(rowAt(filtered, 6)).toBeNull();
+    expect(rowAt(filtered, 3)?.parent?.source.pointer).toBe("/items");
+    for (let i = 0; i < 6; i++) {
+      const row = rowAt(filtered, i);
+      expect(row && indexOf(filtered, row.path)).toBe(i);
+    }
+  });
+
+  it("keeps the filter when a hit is opened, and drops it where asked", () => {
+    const opened = withOpen(filtered, [3, 2], at("/items/2", 3));
+    expect(rowCount(opened)).toBe(9);
+    expect(rowAt(opened, 4)?.path).toEqual([3, 2, 0]);
+    const all = withAll(opened, [3]);
+    expect(rowAt(all, 3)?.path).toEqual([3, 1]);
+    expect(rowCount(all)).toBe(10);
+    expect(rowAt(withAll(filtered, []), 1)?.path).toEqual([0]);
+  });
+
+  it("opens a hit that is a container one level, listing all its children (mockup q1)", () => {
+    const hit = { pointer: "/items/0", total: 3, final: true };
+    const opened = onlyRows(index, [
+      [trail("", 7, 3), { ...trail("/items", 3, 0), hit }],
+      [trail("", 7, 3), trail("/items", 3, 2)],
+    ])!;
+    // root, 3, 3/0 and its three children, 3/2.
+    expect(rowCount(opened)).toBe(7);
+    expect(Array.from({ length: 7 }, (_, i) => rowAt(opened, i)?.path)).toEqual(
+      [[], [3], [3, 0], [3, 0, 0], [3, 0, 1], [3, 0, 2], [3, 2]],
+    );
+    expect(findOpen(opened, [3, 0])?.only).toBeUndefined();
+  });
+
+  it("has nothing to filter when the root itself is a hit", () => {
+    expect(onlyRows(index, [[]])).toBeNull();
+    expect(onlyRows(index, [])).toBeNull();
   });
 });

@@ -176,6 +176,26 @@ describe("range index", () => {
     expect(answer).toBe("/99");
   });
 
+  it("waits for the pass to reach a value before it gives its range", async () => {
+    // A JSONPath query can end before the index pass: its results past the
+    // frontier must not read as values that do not exist.
+    const text = `[${numbers(100)}]`;
+    const source = new GatedBlob([bytesOf(text)], 20);
+    const index = new RangeIndex(source, "json", { chunkBytes: 10 });
+    const building = index.build();
+    await index.children("", 0, 1);
+
+    const asked = index.offsets(["/99", "/0", "/100"]);
+    source.release();
+    await building;
+    const start = text.indexOf(",99") + 1;
+    expect(await asked).toEqual([
+      { byteStart: start, byteEnd: start + 2 },
+      { byteStart: 1, byteEnd: 2 },
+      null,
+    ]);
+  });
+
   it("answers pointerAt at once for a byte past an invalid document's error", async () => {
     const index = new RangeIndex(
       new Blob([bytesOf("[1,2 3,4,5,6,7,8,9]")]),
@@ -226,6 +246,26 @@ describe("range index", () => {
     source.reads = 0;
     expect(await index.node("/after")).toMatchObject({ text: "2" });
     expect(source.reads).toBeLessThan(100 * 1024);
+  });
+
+  it("resolves a pointer it resolved before without reading the file again", async () => {
+    // Only matches asks for the place of every search hit after the search
+    // found them: up to 1,000 rows deep in a big array, each a scan from a
+    // checkpoint, which took seconds in Chrome before they were remembered.
+    const rows = Array.from(
+      { length: 3000 },
+      (_, id) => `{"id":${id},"s":"ok"}`,
+    );
+    const source = new CountingBlob([bytesOf(`{"data":[${rows.join(",")}]}`)]);
+    const index = new RangeIndex(source, "json");
+    await index.build();
+    const hits = ["/data/2999/s", "/data/1500/s"];
+    const ranges = await index.offsets(hits);
+    source.reads = 0;
+    expect(await index.offsets(hits)).toEqual(ranges);
+    expect(await index.locate("/data/2999/s")).toEqual([0, 2999, 1]);
+    expect(await index.locate("/data/1500")).toEqual([0, 1500]);
+    expect(source.reads).toBe(0);
   });
 
   it("finishes with a final total once the pass completes", async () => {
@@ -293,5 +333,48 @@ describe("range index", () => {
     });
     // The array is 588 KB; a checkpoint every 64 children leaves a few chunks per query.
     expect(source.reads).toBeLessThan(40 * 1024);
+  });
+});
+
+/** Holds the pass's chunk reads from byte 32 and every other read (a listing) until released. */
+class TwoGatedBlob extends Blob {
+  openPass!: () => void;
+  openListings!: () => void;
+  readonly #pass = new Promise<void>((resolve) => (this.openPass = resolve));
+  readonly #listings = new Promise<void>(
+    (resolve) => (this.openListings = resolve),
+  );
+
+  override slice(start = 0, end?: number): Blob {
+    const part = super.slice(start, end);
+    const gate =
+      start % 16 !== 0 ? this.#listings : start >= 32 ? this.#pass : null;
+    if (!gate) return part;
+    return Object.assign(part, {
+      arrayBuffer: async () => {
+        await gate;
+        return Blob.prototype.arrayBuffer.call(part);
+      },
+    });
+  }
+}
+
+describe("RangeIndex: pointers resolved during the pass", () => {
+  it("does not keep an answer that was listed before the pass ended", async () => {
+    // The later duplicate "a" wins once the pass has seen it.
+    const text = `{"a":1,"pad":"${"x".repeat(40)}","a":{"b":2}}`;
+    const source = new TwoGatedBlob([text]);
+    const index = new RangeIndex(source, "json", { chunkBytes: 16 });
+    const built = index.build();
+    const early = index.locate("/a");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    source.openPass();
+    expect((await built).kind).toBe("ready");
+    source.openListings();
+    await early;
+    const fresh = await makeIndex(16, new Blob([text]), "json");
+    expect(await index.offsets(["/a", "/a/b"])).toEqual(
+      await fresh.offsets(["/a", "/a/b"]),
+    );
   });
 });

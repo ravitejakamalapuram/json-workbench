@@ -21,9 +21,12 @@ from e2e_support import ConsoleErrors, Steps, assert_fits, build, extension
 
 # Larger than 2^64, so it only survives if no step passes it through a double.
 BIG = "900719925474099312345"
+# A key and value wider than the details column: the results list must keep them inside it.
+# No spaces, like an id or a URL: nothing to break the line at.
+LONG = "a_key_long_enough_that_its_path_and_value_cannot_share_one_line_of_the_details_column"
 FILES = {
     "numbers.json": '{"id":%s,"items":[{"name":"Ada","age":36},{"name":"Bruno","age":41}],'
-    '"nested":{"deep":{"flag":true}}}' % BIG,
+    '"nested":{"deep":{"flag":true}},"%s":"%s"}' % (BIG, LONG, LONG),
     "broken.json": '{\n  "id": 1,\n  "name": "Ada",\n}\n',
     "people.json": '[{"id":1,"name":"Ada"},{"id":2,"name":"Bruno"},{"id":3,"name":"Chen"}]',
 }
@@ -75,6 +78,37 @@ def journey(page: Page, files: dict[str, Path], steps: Steps) -> None:
         page.get_by_test_id("tree-search").fill("Bruno")
         page.keyboard.press("Enter")
         expect(row(page, "/items/1/name")).to_be_visible()
+
+    def jsonpath() -> None:
+        page.get_by_role("button", name="JSONPath", exact=True).click()
+        search = page.get_by_test_id("tree-search")
+        search.fill("$.id")
+        expect(page.get_by_test_id("tree-search-count")).to_have_text("1 of 1")
+        # Cleared first, so a value left from an earlier run cannot pass the wait.
+        page.evaluate("navigator.clipboard.writeText('')")
+        page.get_by_role("button", name="Copy results").click()
+        # The values are read in a worker first, so the copy lands a moment later.
+        page.wait_for_function(
+            "(big) => navigator.clipboard.readText().then((text) => text.includes(big))",
+            arg=BIG,
+        )
+        search.fill(f"$['{LONG}']")
+        expect(page.get_by_test_id("tree-search-count")).to_have_text("1 of 1")
+        results = page.get_by_role("complementary", name="Details").locator(".query-results")
+        expect(results).to_contain_text(LONG[:20])
+        wider = page.evaluate(
+            """(list) => {
+              const details = list.closest("aside");
+              const edge = details.getBoundingClientRect().right;
+              return [list, ...list.querySelectorAll("*")]
+                .filter((el) => el.getBoundingClientRect().right > edge + 0.5)
+                .map((el) => el.textContent.slice(0, 30));
+            }""",
+            results.element_handle(),
+        )
+        assert not wider, f"results wider than the details column: {wider}"
+        page.get_by_role("button", name="JSONPath", exact=True).click()
+        search.fill("")
 
     def fix_malformed() -> None:
         open_file(page, files["broken.json"])
@@ -140,6 +174,7 @@ def journey(page: Page, files: dict[str, Path], steps: Steps) -> None:
     steps.run(f"the tree shows {BIG} digit for digit", big_number)
     steps.run("the tree expands a node", expand)
     steps.run("tree search reveals a match", search)
+    steps.run("JSONPath copies every digit and its results fit the details column", jsonpath)
     steps.run('a malformed file says "Line N, column M" and Apply fix repairs it', fix_malformed)
     steps.run("Export saves JSON with every digit", export_json)
     steps.run("Export converts a list of records to CSV", export_csv)
@@ -155,6 +190,7 @@ def main() -> None:
         for name, path in files.items():
             path.write_text(FILES[name], encoding="utf-8")
         with sync_playwright() as playwright, extension(playwright) as (context, id):
+            context.grant_permissions(["clipboard-read", "clipboard-write"])
             page = context.new_page()
             # Expectations give up quickly: a stub never shows what a step waits for.
             page.set_default_timeout(5_000)

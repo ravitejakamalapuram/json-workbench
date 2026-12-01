@@ -131,6 +131,12 @@ export type SearchHit = {
   readonly byteStart: number;
   readonly byteEnd: number;
   readonly field: "key" | "value";
+  /**
+   * The node matched, when known (JSONPath); use it over pointerAt(byteStart),
+   * which cannot tell a JSONL document's root from its first record: both
+   * start at byte 0.
+   */
+  readonly pointer?: Pointer;
 };
 export type SearchSummary = {
   readonly hits: number;
@@ -409,6 +415,10 @@ export interface DetailsSection {
   readonly id: string;
   /** Sentence case; the panel shows it as a small caps heading. */
   readonly title: string;
+  /** A heading that changes, such as one with a count; `title` names the section otherwise. */
+  readonly Title?: ComponentType<ViewProps>;
+  /** Shown above the Selected block, for a section that is what the view is showing now. */
+  readonly first?: boolean;
   readonly views?: readonly ViewId[];
   readonly Component: ComponentType<ViewProps>;
 }
@@ -445,6 +455,8 @@ export interface Action {
   readonly label: string;
   /** Canonical form: modifiers in the order Mod, Alt, Shift, then the key ("Mod+Shift+F", "Alt+1", "Mod+.", "?"). Mod is Cmd on macOS, Ctrl elsewhere. */
   readonly shortcut?: string;
+  /** An Alt shortcut that, on macOS in a text field, gives way to the character Option types there. */
+  readonly yieldsToMacOption?: true;
   readonly placement: readonly Placement[];
   /** The toolbar's one filled button (Export). */
   readonly primary?: true;

@@ -127,13 +127,21 @@ export function useActiveRow(
   );
 
   /** Reveals and selects a node of the document's own index (a search hit). */
+  const latestGoTo = useRef(0);
   const goTo = useCallback(
     async (target: Target) => {
+      // Reveals take as long as their reads: a step to the next hit can end
+      // before the first hit's, which would then take the selection back.
+      const call = ++latestGoTo.current;
       const path = await model.reveal(target);
+      if (call !== latestGoTo.current) return;
       const at = path && model.indexOf(path);
-      if (typeof at === "number") await chooseAt(at);
+      if (typeof at !== "number") return;
+      // Reading the row's page can take a while too: a newer step may have chosen meanwhile.
+      const row = await model.loadedRow(at);
+      if (row && call === latestGoTo.current) choose(row);
     },
-    [model, chooseAt],
+    [model, choose],
   );
 
   const leftAt = useRef(left);

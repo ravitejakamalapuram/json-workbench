@@ -18,6 +18,15 @@
   padding-top: var(--space-3);
 }
 
+/* Under the rows while "Only matches" hides some. */
+.tree-hidden {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--ink-muted);
+  font: var(--type-label);
+}
+
 /* ------------------------------------------------------------- Rows */
 
 .tree-row {
@@ -119,6 +128,8 @@
 /* ----------------------------------------------------------- Search */
 
 .tree-search {
+  /* The JSONPath examples hang under it. */
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -142,6 +153,10 @@
   border-radius: var(--radius-md);
   background: var(--raised);
   font: var(--type-label);
+}
+
+.tree-search-input[aria-invalid="true"] {
+  border-color: var(--danger);
 }
 
 /* min-width: an input's own minimum is its default size, wider than the
@@ -189,6 +204,14 @@
 .tree-search-option:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* "Only matches" reads as a chip: a word, not a glyph, so it keeps a border. */
+.tree-search-chip {
+  padding: 0 var(--space-2);
+  border-color: var(--line);
+  border-radius: 999px;
+  white-space: nowrap;
 }
 
 .tree-search-count {

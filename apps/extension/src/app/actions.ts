@@ -74,9 +74,21 @@ export function actionForKey(
   if (!shortcut) return undefined;
   if (!/^(?:Mod|Alt)\+/.test(shortcut) && isTextField(event.target))
     return undefined;
-  return actions.find(
-    (action) => action.shortcut === shortcut && available(action, ctx),
+  const action = actions.find(
+    (candidate) => candidate.shortcut === shortcut && available(candidate, ctx),
   );
+  // macOS Option types characters ("ó" on Polish Pro, "ø" on US) or starts a
+  // dead key. For an action that opts in, that typing wins in a text field;
+  // the palette and the buttons still offer it. The app's view and mode
+  // shortcuts do not opt in, so they keep firing from the Raw editor.
+  if (
+    action?.yieldsToMacOption &&
+    isMac &&
+    isTextField(event.target) &&
+    ([...event.key].length === 1 || event.key === "Dead")
+  )
+    return undefined;
+  return action;
 }
 
 export function runAction(

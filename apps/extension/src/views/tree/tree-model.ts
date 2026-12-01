@@ -21,8 +21,11 @@ import {
   mountedIndexes,
   openNode,
   ownRows,
+  positionAt,
   rowAt,
   rowCount,
+  shownCount,
+  withAll,
   withClosed,
   withOpen,
   type OpenNode,
@@ -125,6 +128,12 @@ export function createTreeModel(
   const rootSource: Source = { index, via: [], pointer: "" };
   let rootInfo: NodeInfo | null = null;
   let root: OpenNode | null = null;
+  /** While "Only matches" shows: the tree the user had open, given back when it ends. */
+  let unfiltered: OpenNode | null | undefined;
+  /** What "Only matches" shows, so a node it lists reopens filtered after a collapse. */
+  let filtered: OpenNode | null = null;
+  /** Containers of the document's own index that reveal() listed in full under the filter. */
+  let widened = new Set<Pointer>();
   /** The read of the root, shared by load() and whoever needs the root first. */
   let loading: Promise<void> | undefined;
   let embedded: ReadonlyMap<string, EmbeddedState> = new Map();
@@ -186,7 +195,15 @@ export function createTreeModel(
     // The parent may have closed while the page was read, and another call may have opened this one.
     if (path.length > 0 && !openAt(path.slice(0, -1))) return;
     if (openAt(path)) return;
-    setOpen(path, openNode(source, first.total, first.totalFinal));
+    const kept = filtered && findOpen(filtered, path);
+    // The filtered subtree comes back, so what reveal() listed in full under it hides rows again.
+    if (kept && kept.source.via.length === 0) {
+      const under = kept.source.pointer;
+      widened = new Set(
+        [...widened].filter((p) => p !== under && !p.startsWith(`${under}/`)),
+      );
+    }
+    setOpen(path, kept || openNode(source, first.total, first.totalFinal));
     changed();
   }
 
@@ -273,7 +290,13 @@ export function createTreeModel(
       if (!positions || started !== generation) return null;
       for (const position of positions) {
         if (!openAt(path)) await expand(path);
-        if (!openAt(path)) return null;
+        const open = openAt(path);
+        if (!open) return null;
+        // A row "Only matches" hid (the breadcrumbs lead there): list its siblings again.
+        if (open.only && !open.only.includes(position) && root) {
+          root = withAll(root, path);
+          if (open.source.via.length === 0) widened.add(open.source.pointer);
+        }
         path = [...path, position];
       }
       if (hop < hops.length - 1) {
@@ -298,7 +321,8 @@ export function createTreeModel(
     for (let next = queue.shift(); next; next = queue.shift()) {
       const [path, node] = next;
       const open = new Map(node.open);
-      for (let position = 0; position < node.total; position++) {
+      for (let k = 0; k < shownCount(node); k++) {
+        const position = positionAt(node, k);
         if (tree.size >= LIMITS.expandAllRows) {
           capped = true;
           break;
@@ -340,8 +364,21 @@ export function createTreeModel(
     // nothing above that to keep open.
     if (root.source.index !== index) return collapse([]);
     const gone = mountedIndexes(root, index);
-    root = openNode(root.source, root.total, root.final);
+    root = openNode(root.source, root.total, root.final, [], root.only);
     release(gone);
+    changed();
+  }
+
+  /** Shows `next` (rows.ts onlyRows) instead of the user's tree, or gives that tree back for null. */
+  function setOnly(next: OpenNode | null) {
+    if (next === null && unfiltered === undefined) return;
+    // Strings expanded under the filter go with it; the user's own stay with their tree.
+    if (unfiltered === undefined) unfiltered = root;
+    else if (root) release(mountedIndexes(root, index));
+    root = next ?? unfiltered ?? null;
+    if (next === null) unfiltered = undefined;
+    filtered = next;
+    widened = new Set();
     changed();
   }
 
@@ -441,7 +478,13 @@ export function createTreeModel(
       pages.keep(node.source, 0, first.items);
       setOpen(
         path,
-        openNode(node.source, first.total, first.totalFinal, node.open),
+        openNode(
+          node.source,
+          first.total,
+          first.totalFinal,
+          node.open,
+          node.only,
+        ),
       );
     }
     changed();
@@ -506,8 +549,16 @@ export function createTreeModel(
     indexOf(path: Path): number | null {
       if (path.length === 0) return 0;
       if (!root || !openAt(path.slice(0, -1))) return null;
+      // A row "Only matches" hid has no index (rows.indexOf would give its parent's row).
+      for (let depth = 0; depth < path.length; depth++) {
+        const only = openAt(path.slice(0, depth))?.only;
+        if (only && !only.includes(path[depth] as number)) return null;
+      }
       return indexOf(root, path);
     },
+
+    /** Pointers of the containers a reveal listed in full under the current filter. */
+    widened: (): ReadonlySet<Pointer> => widened,
 
     /** The row with its node read, for moving to a row whose page is not loaded yet. */
     loadedRow: quietly(async (at: number): Promise<Row | null> => {
@@ -539,7 +590,8 @@ export function createTreeModel(
     /** What is open, for the way back; undefined before the root is read. */
     snapshot(): { readonly root: OpenNode | null } | undefined {
       if (!rootInfo) return undefined;
-      return { root: root && ownRows(root, index) };
+      const kept = unfiltered === undefined ? root : unfiltered;
+      return { root: kept && ownRows(kept, index) };
     },
 
     expand: quietly(expand, undefined),
@@ -548,6 +600,7 @@ export function createTreeModel(
     reveal: quietly(reveal, null),
     expandAll: quietly(expandAll, "complete"),
     collapseAll,
+    setOnly,
     expandAllEmbedded: quietly(expandAllEmbedded, false),
     refresh: quietRefresh,
 
@@ -556,7 +609,11 @@ export function createTreeModel(
       generation++;
       for (const search of searches) search.abort();
       if (root) release(mountedIndexes(root, index));
+      if (unfiltered) release(mountedIndexes(unfiltered, index));
       root = null;
+      unfiltered = undefined;
+      filtered = null;
+      widened = new Set();
       rootInfo = null;
       loading = undefined;
       embedded = new Map();
