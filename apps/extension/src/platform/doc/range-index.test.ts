@@ -335,3 +335,46 @@ describe("range index", () => {
     expect(source.reads).toBeLessThan(40 * 1024);
   });
 });
+
+/** Holds the pass's chunk reads from byte 32 and every other read (a listing) until released. */
+class TwoGatedBlob extends Blob {
+  openPass!: () => void;
+  openListings!: () => void;
+  readonly #pass = new Promise<void>((resolve) => (this.openPass = resolve));
+  readonly #listings = new Promise<void>(
+    (resolve) => (this.openListings = resolve),
+  );
+
+  override slice(start = 0, end?: number): Blob {
+    const part = super.slice(start, end);
+    const gate =
+      start % 16 !== 0 ? this.#listings : start >= 32 ? this.#pass : null;
+    if (!gate) return part;
+    return Object.assign(part, {
+      arrayBuffer: async () => {
+        await gate;
+        return Blob.prototype.arrayBuffer.call(part);
+      },
+    });
+  }
+}
+
+describe("RangeIndex: pointers resolved during the pass", () => {
+  it("does not keep an answer that was listed before the pass ended", async () => {
+    // The later duplicate "a" wins once the pass has seen it.
+    const text = `{"a":1,"pad":"${"x".repeat(40)}","a":{"b":2}}`;
+    const source = new TwoGatedBlob([text]);
+    const index = new RangeIndex(source, "json", { chunkBytes: 16 });
+    const built = index.build();
+    const early = index.locate("/a");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    source.openPass();
+    expect((await built).kind).toBe("ready");
+    source.openListings();
+    await early;
+    const fresh = await makeIndex(16, new Blob([text]), "json");
+    expect(await index.offsets(["/a", "/a/b"])).toEqual(
+      await fresh.offsets(["/a", "/a/b"]),
+    );
+  });
+});

@@ -87,6 +87,18 @@ describe("JSONPath states", () => {
     );
   });
 
+  it("moves the error column when a hint follows it", async () => {
+    const user = userEvent.setup();
+    await showTree();
+    await user.click(dollar());
+    await user.type(search(), "  $.content-type");
+    await waitFor(() =>
+      expect(screen.getByTestId("query-banner").textContent).toContain(
+        "'-' at column 12. A name with a hyphen",
+      ),
+    );
+  });
+
   it("says nothing matches and keeps the whole tree when Only matches has nothing to show", async () => {
     const user = userEvent.setup();
     await showTree();
@@ -205,6 +217,20 @@ describe("JSONPath examples", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(screen.getByTestId("tree-search")).toBeDefined();
+  });
+
+  it("gives no member example under a top-level array of objects", async () => {
+    const user = userEvent.setup();
+    await showTree('[{"sku":"A","price":2}]');
+    await user.click(dollar());
+    await waitFor(() =>
+      expect(options()).toEqual([
+        "$[*].skuevery sku",
+        "$..priceprice at any depth",
+        "$[?@.price > 1]filter items",
+        "$[0]the first item",
+      ]),
+    );
   });
 
   it("falls back to general examples for a document without named members", async () => {

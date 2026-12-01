@@ -91,6 +91,39 @@ describe("query worker handlers", () => {
     );
   });
 
+  it("writes an object with an isLosslessNumber member as JSON", async () => {
+    const rest = withoutQuery(
+      args("", {
+        source: new Blob(['{"item":{"isLosslessNumber":true,"n":7},"p":79.0}']),
+      }),
+    );
+    const text = await queryHandlers.values(
+      { ...rest, pointers: ["/item", "/p"] },
+      ctx(),
+    );
+    expect(text).toBe(
+      '[\n  {\n    "isLosslessNumber": true,\n    "n": 7\n  },\n  79.0\n]',
+    );
+  });
+
+  it("counts the limit in UTF-8 bytes of the whole text", async () => {
+    const source = new Blob([`["${"é".repeat(40)}"]`]); // 84 bytes
+    const rest = withoutQuery(args("", { source, maxBytes: 100 }));
+    await expect(
+      queryHandlers.values({ ...rest, pointers: ["/0", "/0"] }, ctx()),
+    ).rejects.toThrow(/results come to more than/);
+    const one = await queryHandlers.values(
+      { ...rest, pointers: ["/0"] },
+      ctx(),
+    );
+    const exact = withoutQuery(
+      args("", { source, maxBytes: new TextEncoder().encode(one).length }),
+    );
+    expect(
+      await queryHandlers.values({ ...exact, pointers: ["/0"] }, ctx()),
+    ).toBe(one);
+  });
+
   it("refuses results that come to more than the memory limit", async () => {
     const rest = withoutQuery(args("", { maxBytes: 300 }));
     await expect(

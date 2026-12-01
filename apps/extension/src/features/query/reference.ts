@@ -148,7 +148,7 @@ export const REFERENCE: readonly ReferenceGroup[] = [
       },
       {
         query: "$.items[::-1].name",
-        note: "A slice with a negative step goes backwards (reverse).",
+        note: "A slice with a negative step selects backwards (reverse); the tree still lists the matches in file order.",
         result: '["Dates","cheese","bread","apple"]',
       },
       {

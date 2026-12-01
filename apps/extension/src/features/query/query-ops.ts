@@ -102,16 +102,22 @@ export const queryHandlers: Handlers<QueryOps> = {
     const root = await loadValue(source, "", { format, maxBytes });
     // Written one value at a time, so overlapping results ($..*) are refused
     // at the limit instead of growing a string past what memory can hold.
+    // size is the UTF-8 length of the text returned: each part's own bytes,
+    // 4 for its "[\n  " or ",\n  " and 2 for the closing "\n]".
+    const encoder = new TextEncoder();
     const parts: string[] = [];
-    let size = 0;
+    let size = 2;
     for (const pointer of pointers) {
-      const part = stringifyJsonValue(valueAt(root, pointer), true);
-      size += part.length;
+      const part = stringifyJsonValue(valueAt(root, pointer), true).replaceAll(
+        "\n",
+        "\n  ",
+      );
+      size += encoder.encode(part).length + 4;
       if (size > maxBytes)
         throw new TooLargeError(
           `The results come to more than ${sizeText(maxBytes)}, the memory limit. Narrow the query.`,
         );
-      parts.push(part.replaceAll("\n", "\n  "));
+      parts.push(part);
     }
     // The layout JSON.stringify(values, null, 2) gives.
     return parts.length ? `[\n  ${parts.join(",\n  ")}\n]` : "[]";

@@ -12,7 +12,11 @@ import { useActionList } from "../../app/ui/actions-context";
 import { VirtualList, type VirtualListHandle } from "../../app/ui/VirtualList";
 import { EXPAND_JSON } from "../../features/embedded";
 import { fullText } from "../../features/embedded/full-text";
-import { hiddenText, useOnlyMatches } from "../../features/query/only-matches";
+import {
+  hiddenCount,
+  hiddenText,
+  useOnlyMatches,
+} from "../../features/query/only-matches";
 import { QueryBanner } from "../../features/query/QueryBanner";
 import {
   QueryResultsStrip,
@@ -145,7 +149,10 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
   const capped = useSearch(index, (state) =>
     state.capped ? state.hits.length : null,
   );
-  const hiddenNote = hidden ? hiddenText(hidden, capped) : "";
+  // Read on each render: a reveal lists a container in full again (model.version changes).
+  const hiddenNote = hidden
+    ? hiddenText(hiddenCount(hidden, model.widened()), capped)
+    : "";
 
   const markers = useMemo(() => {
     const byPointer = new Map<Pointer, Marker[]>();

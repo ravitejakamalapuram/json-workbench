@@ -2,7 +2,7 @@
 // the side panel a strip under the tree (mockups q1 and q7). Copy results and
 // Open as new tab read the listed results' values in a worker and write them
 // with the core's lossless serializer, so 79.0 stays 79.0.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useWidth } from "../../app/ui/use-width";
 import { Button } from "../../app/ui/Button";
 import { indexedFormat } from "../../platform/formats";
@@ -40,11 +40,14 @@ export function useResultActions(doc: DocumentModel, index: DocumentIndex) {
     state.capped ? state.matches.length.toLocaleString("en-US") : "",
   );
   const limitMb = useAppStore((state) => state.materializeLimitMb);
-  useEffect(() => () => reading.get(index)?.abort(), [index, matches]);
+  // Each caller (tree action, results strip) ends only the read it started.
+  const own = useRef<AbortController | null>(null);
+  useEffect(() => () => own.current?.abort(), [index, matches]);
   const values = useCallback(() => {
     reading.get(index)?.abort();
     const controller = new AbortController();
     reading.set(index, controller);
+    own.current = controller;
     return queryValues(
       {
         source: doc.source,

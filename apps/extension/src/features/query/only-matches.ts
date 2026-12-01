@@ -15,13 +15,34 @@ import { ignoreAbort } from "../../views/tree/tree-model";
 
 /** Children the filter hides: object members and array items, counted apart. */
 export type Hidden = { readonly keys: number; readonly items: number };
+/** The children the filter hides under one container. */
+export type HiddenIn = {
+  readonly pointer: Pointer;
+  readonly array: boolean;
+  readonly gone: number;
+};
+
+/** What stays hidden, leaving out the containers a reveal listed in full again. */
+export function hiddenCount(
+  containers: readonly HiddenIn[],
+  widened: ReadonlySet<Pointer>,
+): Hidden {
+  let keys = 0;
+  let items = 0;
+  for (const { pointer, array, gone } of containers) {
+    if (widened.has(pointer)) continue;
+    if (array) items += gone;
+    else keys += gone;
+  }
+  return { keys, items };
+}
 
 type Step = HitTrail[number] & { readonly kind: NodeInfo["kind"] | undefined };
 
 async function trailsOf(
   index: DocumentIndex,
   hits: readonly SearchHit[],
-): Promise<{ trails: Step[][]; hidden: Hidden }> {
+): Promise<{ trails: Step[][]; hidden: HiddenIn[] }> {
   const pointers = new Set(
     await Promise.all(
       hits.map((hit) => hit.pointer ?? index.pointerAt(hit.byteStart)),
@@ -76,27 +97,28 @@ async function trailsOf(
     entry.positions.add(step.position);
     shown.set(step.pointer, entry);
   }
-  let keys = 0;
-  let items = 0;
+  const hidden: HiddenIn[] = [];
   for (const { step, positions } of shown.values()) {
     // A hit lists all its children (it shows open), so it hides none.
     if (pointers.has(step.pointer)) continue;
-    const gone = step.total - positions.size;
-    if (step.kind === "array") items += gone;
-    else keys += gone;
+    hidden.push({
+      pointer: step.pointer,
+      array: step.kind === "array",
+      gone: step.total - positions.size,
+    });
   }
-  return { trails, hidden: { keys, items } };
+  return { trails, hidden };
 }
 
-/** Filters the tree while "Only matches" is on and there are hits; resolves what it hid, or null. */
+/** Filters the tree while "Only matches" is on and there are hits; resolves what it hid per container, or null. */
 export function useOnlyMatches(
   index: DocumentIndex,
   model: { setOnly(filtered: OpenNode | null): void },
-): Hidden | null {
+): readonly HiddenIn[] | null {
   const on = useSearch(index, (state) => state.onlyMatches);
   const hits = useSearch(index, (state) => state.hits);
   const running = useSearch(index, (state) => state.phase === "running");
-  const [hidden, setHidden] = useState<Hidden | null>(null);
+  const [hidden, setHidden] = useState<readonly HiddenIn[] | null>(null);
   useEffect(() => {
     // No hits: an empty tree would say nothing, so the whole tree shows.
     if (!on || hits.length === 0) {
