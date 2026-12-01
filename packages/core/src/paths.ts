@@ -24,7 +24,8 @@ export function fromJsonPointer(pointer: string): string[] {
 export function toJsonPath(segments: readonly JsonPathSegment[]): string {
   let path = "$";
   for (const segment of segments) {
-    if (typeof segment === "number" || !/^[A-Za-z_$][\w$]*$/.test(segment))
+    // RFC 9535 member-name-shorthand (ASCII part): no '$', so the path parses back as a query.
+    if (typeof segment === "number" || !/^[A-Za-z_]\w*$/.test(segment))
       path += `[${typeof segment === "number" ? segment : JSON.stringify(segment)}]`;
     else path += `.${segment}`;
   }

@@ -354,6 +354,20 @@ describe("JSONPath: functions (2.4)", () => {
     expect(paths(doc, "$[?!search(@.name, 'b')]")).toEqual(["$[1]", "$[2]"]);
   });
 
+  it("reads ^ and $ outside a class as plain characters (RFC 9485)", () => {
+    const doc = parseJsonValue(`[{"s":"x^ab"},{"s":"ab$"}]`);
+    expect(paths(doc, "$[?search(@.s, '^ab')]")).toEqual(["$[0]"]);
+    expect(paths(doc, "$[?match(@.s, 'ab$')]")).toEqual(["$[1]"]);
+    // Inside a class, a leading ^ still negates.
+    expect(paths(doc, "$[?match(@.s, '[^x]b[$]')]")).toEqual(["$[1]"]);
+  });
+
+  it("accepts I-Regexp escapes that a JS 'u' pattern rejects", () => {
+    const doc = parseJsonValue(`[{"s":"a-b"}]`);
+    expect(paths(doc, "$[?match(@.s, 'a\\\\-b')]")).toEqual(["$[0]"]);
+    expect(paths(doc, "$[?search(@.s, '[\\\\-]')]")).toEqual(["$[0]"]);
+  });
+
   it("takes the value of a single node", () => {
     expect(paths(doc, `$[?value(@..color) == "red"]`)).toEqual(["$[0]"]);
     expect(paths(doc, `$[?value(@.c.color) == "blue"]`)).toEqual(["$[1]"]);
@@ -462,6 +476,16 @@ describe("JSONPath: syntax errors", () => {
       expect([query, parseJsonPath(query).ok]).toEqual([query, true]);
   });
 
+  it("rejects a parenthesised expression where a value or nodelist is needed (2.4.3)", () => {
+    expect(error("$[?length((@.a))==2]")).toBe(
+      "Argument 1 of length() must be a single value at column 12.",
+    );
+    expect(error("$[?count((@.*))==2]")).toBe(
+      "Argument 1 of count() must be a query at column 11.",
+    );
+    expect(parseJsonPath("$[?(@.a)]").ok).toBe(true);
+  });
+
   it("throws a syntax error with its column when queried with bad text", () => {
     expect(() => queryJsonPath({}, "$.")).toThrow(JsonPathSyntaxError);
     try {
@@ -483,6 +507,17 @@ describe("JSONPath: limits", () => {
     const exact = queryJsonPath(big.slice(0, 1_000), "$[*]", { limit: 1_000 });
     expect(exact.capped).toBe(false);
     expect(queryJsonPath(big, "$..*").matches).toHaveLength(1_500);
+  });
+
+  it("refuses deep nesting with a syntax error, not a stack overflow", () => {
+    const deep = `$[?${"(".repeat(5_000)}@${")".repeat(5_000)}]`;
+    const result = parseJsonPath(deep);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toMatch(/^Too deeply nested/);
+    const filters = `$${"[?@".repeat(3_000)}${"]".repeat(3_000)}`;
+    expect(parseJsonPath(filters).ok).toBe(false);
+    const shallow = `$[?${"(".repeat(50)}@${")".repeat(50)}]`;
+    expect(parseJsonPath(shallow).ok).toBe(true);
   });
 
   it("reuses a parsed query", () => {

@@ -209,7 +209,11 @@ function evaluator(root: JsonValue) {
     return nodes.length === 1 ? (nodes[0] as Node).value : NOTHING;
   }
 
-  /** I-Regexp (RFC 9485) as a JS RegExp: '.' outside a class excludes only \n and \r. */
+  /**
+   * I-Regexp (RFC 9485) as a JS RegExp. Outside a class, '.' excludes only \n
+   * and \r, '^' and '$' are plain characters (JS reads them as anchors), and
+   * '\-' becomes '-' (valid I-Regexp, but a 'u' pattern rejects it there).
+   */
   function regexp(pattern: string, anchored: boolean): RegExp | null {
     const key = `${anchored ? "^" : ""}${pattern}`;
     if (regexps.has(key)) return regexps.get(key) ?? null;
@@ -218,7 +222,8 @@ function evaluator(root: JsonValue) {
     for (let i = 0; i < pattern.length; i += 1) {
       const c = pattern[i] as string;
       if (c === "\\") {
-        source += c + (pattern[i + 1] ?? "");
+        const next = pattern[i + 1] ?? "";
+        source += !inClass && next === "-" ? "-" : c + next;
         i += 1;
         continue;
       }
@@ -226,6 +231,9 @@ function evaluator(root: JsonValue) {
       else if (c === "[") inClass = true;
       else if (c === ".") {
         source += "[^\\n\\r]";
+        continue;
+      } else if (c === "^" || c === "$") {
+        source += `\\${c}`;
         continue;
       }
       source += c;

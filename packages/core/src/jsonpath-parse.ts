@@ -101,6 +101,8 @@ const ESCAPES: Readonly<Record<string, string>> = {
 const INT = /-?(?:0|[1-9]\d*)/y;
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 const FUNCTION_NAME = /[a-z][a-z0-9_]*/y;
+/** Nested expressions allowed; far beyond any hand-written query, far below the stack. */
+const MAX_DEPTH = 128;
 
 const isDigit = (c: string | undefined) =>
   c !== undefined && c >= "0" && c <= "9";
@@ -229,13 +231,17 @@ export function parseJsonPathQuery(text: string): JsonPathQuery {
     return { kind: "slice", start, end, step };
   };
 
+  /** Expressions written in parentheses: RFC 9535 types a paren-expr as logical, never as a value or a nodelist. */
+  const parenthesised = new WeakSet<JsonPathExpr>();
+
   /** RFC 9535, 2.4.3: where a single value is needed, nodelists and logical results are not allowed. */
   const valueOnly = (expr: JsonPathExpr, problem: string): JsonPathExpr => {
     const ok =
-      expr.kind === "literal" ||
-      (expr.kind === "query" && expr.query.singular) ||
-      (expr.kind === "call" &&
-        JSONPATH_FUNCTIONS[expr.name].result === "value");
+      !parenthesised.has(expr) &&
+      (expr.kind === "literal" ||
+        (expr.kind === "query" && expr.query.singular) ||
+        (expr.kind === "call" &&
+          JSONPATH_FUNCTIONS[expr.name].result === "value"));
     return ok ? expr : fail(problem, expr.offset);
   };
   const comparedValue = (expr: JsonPathExpr): JsonPathExpr =>
@@ -288,7 +294,7 @@ export function parseJsonPathQuery(text: string): JsonPathQuery {
       if (!arg) return;
       if (type === "value")
         valueOnly(arg, `Argument ${i + 1} of ${name}() must be a single value`);
-      else if (arg.kind !== "query")
+      else if (arg.kind !== "query" || parenthesised.has(arg))
         fail(`Argument ${i + 1} of ${name}() must be a query`, arg.offset);
     });
     return { kind: "call", name, args, offset };
@@ -333,6 +339,7 @@ export function parseJsonPathQuery(text: string): JsonPathQuery {
     skip();
     if (text[at] !== ")") fail("Expected ')'");
     at += 1;
+    parenthesised.add(expr);
     return expr;
   };
 
@@ -392,7 +399,21 @@ export function parseJsonPathQuery(text: string): JsonPathQuery {
       }
     };
   const and = binary("and", "&&", basic);
-  const or: (bare: boolean) => JsonPathExpr = binary("or", "||", and);
+  const or_ = binary("or", "||", and);
+  // Every nested expression (parentheses, filters, function arguments) comes
+  // through here, so one bound keeps a pasted query from overflowing the stack
+  // of the thread that checks it as it is typed.
+  let depth = 0;
+  const or = (bare: boolean): JsonPathExpr => {
+    if (depth >= MAX_DEPTH)
+      fail(`Too deeply nested (over ${MAX_DEPTH} levels)`);
+    depth += 1;
+    try {
+      return or_(bare);
+    } finally {
+      depth -= 1;
+    }
+  };
 
   const selector = (): JsonPathSelector => {
     const c = text[at];
