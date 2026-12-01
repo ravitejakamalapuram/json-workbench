@@ -20,27 +20,31 @@ export function boundedJson(
       const text = current as string;
       out += JSON.stringify(text.length > max ? text.slice(0, max) : text);
     } else if (kind === "array" || kind === "object") {
-      const entries: [string | null, JsonValue][] =
-        kind === "array"
-          ? (current as JsonValue[]).map((item) => [null, item])
-          : Object.entries(current as JsonObject);
-      const open = kind === "array" ? "[" : "{";
-      const close = kind === "array" ? "]" : "}";
-      if (!entries.length) {
-        out += open + close;
-        return;
-      }
+      // Children are visited one by one, so a huge container costs only what is written.
       const inner = pretty ? `${indent}  ` : "";
-      out += open;
-      for (const [at, [key, child]] of entries.entries()) {
-        if (full()) return;
-        if (at) out += ",";
+      let count = 0;
+      const child = (key: string | null, item: JsonValue) => {
+        if (count++) out += ",";
         if (pretty) out += `\n${inner}`;
         if (key !== null) out += `${JSON.stringify(key)}:${pretty ? " " : ""}`;
-        write(child, inner);
+        write(item, inner);
+      };
+      if (kind === "array") {
+        out += "[";
+        const items = current as JsonValue[];
+        for (let at = 0; at < items.length && !full(); at += 1)
+          child(null, items[at]!);
+      } else {
+        out += "{";
+        const members = current as JsonObject;
+        for (const key in members) {
+          if (full()) break;
+          if (Object.hasOwn(members, key)) child(key, members[key]!);
+        }
       }
-      if (pretty) out += `\n${indent}`;
-      out += close;
+      if (full()) return;
+      if (pretty && count) out += `\n${indent}`;
+      out += kind === "array" ? "]" : "}";
     } else out += String(current);
   };
   write(value, "");
@@ -54,11 +58,20 @@ export function summary(value: JsonValue): string {
   const kind = kindOf(value);
   if (kind === "array") return `[${(value as JsonValue[]).length}]`;
   if (kind === "object") {
-    const entries = Object.entries(value as JsonObject);
-    const first = entries[0];
-    if (!first) return "{0}";
-    const member = boundedJson(first[1], 40).text;
-    return `{${entries.length}} ${JSON.stringify(first[0])}: ${member}${entries.length > 1 ? "…" : ""}`;
+    const members = value as JsonObject;
+    let first: string | undefined;
+    let count = 0;
+    for (const key in members)
+      if (Object.hasOwn(members, key)) {
+        first ??= key;
+        count += 1;
+      }
+    if (first === undefined) return "{0}";
+    const member = boundedJson(members[first]!, 40).text;
+    const text = `{${count}} ${JSON.stringify(first)}: ${member}${count > 1 ? "…" : ""}`;
+    return text.length > LIMITS.previewChars
+      ? `${text.slice(0, LIMITS.previewChars)}…`
+      : text;
   }
   return boundedJson(value, LIMITS.previewChars).text;
 }

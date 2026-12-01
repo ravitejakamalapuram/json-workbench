@@ -5,6 +5,40 @@ import { parseJsonValue } from "./parse-value";
 import type { JsonValue } from "./types";
 
 describe("JSON diff", () => {
+  it("compares numbers by value in a JSON Patch test", () => {
+    const doc = parseJsonValue('{"n":1.0,"a":[1e2],"b":{"c":-0},"s":"1"}');
+    const result = applyJsonPatch(doc, [
+      { op: "test", path: "/n", value: parseJsonValue("1") },
+      { op: "test", path: "/a", value: [parseJsonValue("100.00")] },
+      { op: "test", path: "/b", value: { c: 0 } },
+      { op: "replace", path: "/n", value: 2 },
+    ]);
+    expect(result).toMatchObject({ n: 2 });
+    expect(() =>
+      applyJsonPatch(doc, [{ op: "test", path: "/s", value: 1 }]),
+    ).toThrow("test failed");
+    const big = parseJsonValue("12345678901234567890");
+    expect(() =>
+      applyJsonPatch(big, [
+        { op: "test", path: "", value: parseJsonValue("12345678901234567891") },
+      ]),
+    ).toThrow("test failed");
+  });
+
+  it("rejects array indexes with a leading zero", () => {
+    const doc: JsonValue = [10];
+    expect(() =>
+      applyJsonPatch(doc, [{ op: "replace", path: "/00", value: 1 }]),
+    ).toThrow("not found");
+    expect(doc).toEqual([10]);
+    expect(
+      applyJsonPatch({ "00": 1 }, [{ op: "replace", path: "/00", value: 2 }]),
+    ).toEqual({ "00": 2 });
+    expect(
+      applyJsonPatch([10], [{ op: "replace", path: "/0", value: 1 }]),
+    ).toEqual([1]);
+  });
+
   it("round-trips a diff as a JSON Patch that reproduces the target", () => {
     const left = { user: { id: 1, tags: ["a"] }, drop: true };
     const right = { user: { id: 2, tags: ["a", "b"] } };

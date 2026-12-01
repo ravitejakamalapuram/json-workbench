@@ -26,7 +26,9 @@ export const LIMITS = {
     "app-export": 2,
     "app-settings": 2,
     background: 1,
-    "features-compare": 9,
+    // 9 until the review fixes (typed card labels, focus on a stand-in tab
+    // stop, the selected-values note): 9.04 KB measured.
+    "features-compare": 10,
     "features-jwt": 4,
     "features-query": 4,
     "features-yaml": 2,

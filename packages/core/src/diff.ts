@@ -1,5 +1,6 @@
-import { isLosslessNumber } from "lossless-json";
-import { comparisonSteps, compareJson, jsonEqual } from "./compare";
+import { LosslessNumber } from "lossless-json";
+import { comparisonSteps, compareJson } from "./compare";
+import { jsonValueEqual } from "./json-equal";
 import { decodeJsonPointerSegment, toJsonPointer } from "./paths";
 import type { JsonObject, JsonValue } from "./types";
 
@@ -56,7 +57,11 @@ function setMember(target: JsonObject, key: string, value: JsonValue) {
 
 function clone(value: JsonValue): JsonValue {
   if (Array.isArray(value)) return value.map(clone);
-  if (value !== null && typeof value === "object" && !isLosslessNumber(value)) {
+  if (
+    value !== null &&
+    typeof value === "object" &&
+    !(value instanceof LosslessNumber)
+  ) {
     const result: JsonObject = {};
     for (const [key, child] of Object.entries(value))
       setMember(result, key, clone(child));
@@ -65,18 +70,23 @@ function clone(value: JsonValue): JsonValue {
   return value;
 }
 
+/** An RFC 6901 array index: "0" or digits without a leading zero; anything else is NaN. */
+function arrayIndex(token: string): number {
+  return /^(0|[1-9]\d*)$/.test(token) ? Number(token) : NaN;
+}
+
 function read(value: JsonValue, path: string): JsonValue {
   let current = value;
   for (const segment of segments(path)) {
     if (Array.isArray(current)) {
-      const index = Number(segment);
+      const index = arrayIndex(segment);
       if (!Number.isInteger(index) || index < 0 || index >= current.length)
         throw new Error(`JSON Patch path not found: ${path}`);
       current = current[index]!;
     } else if (
       current !== null &&
       typeof current === "object" &&
-      !isLosslessNumber(current)
+      !(current instanceof LosslessNumber)
     ) {
       // Own members only: "toString" or "__proto__" must not resolve through the prototype.
       if (!Object.hasOwn(current, segment))
@@ -105,7 +115,7 @@ function addAt(value: JsonValue, path: string, next: JsonValue): JsonValue {
   if (Array.isArray(target)) {
     if (key === "-") target.push(clone(next));
     else {
-      const index = Number(key);
+      const index = arrayIndex(key);
       if (!Number.isInteger(index) || index < 0 || index > target.length)
         throw new Error(`Invalid array index: ${key}`);
       target.splice(index, 0, clone(next));
@@ -113,7 +123,7 @@ function addAt(value: JsonValue, path: string, next: JsonValue): JsonValue {
   } else if (
     target !== null &&
     typeof target === "object" &&
-    !isLosslessNumber(target)
+    !(target instanceof LosslessNumber)
   ) {
     setMember(target as JsonObject, key, clone(next));
   } else throw new Error(`Cannot add at ${path}`);
@@ -125,7 +135,7 @@ function replaceAt(value: JsonValue, path: string, next: JsonValue): JsonValue {
   if (path === "") return clone(next);
   read(value, path);
   const { target, key } = parent(value, path);
-  if (Array.isArray(target)) target[Number(key)] = clone(next);
+  if (Array.isArray(target)) target[arrayIndex(key)] = clone(next);
   else setMember(target as JsonObject, key, clone(next));
   return value;
 }
@@ -133,14 +143,14 @@ function replaceAt(value: JsonValue, path: string, next: JsonValue): JsonValue {
 function removeAt(value: JsonValue, path: string): JsonValue {
   const { target, key } = parent(value, path);
   if (Array.isArray(target)) {
-    const index = Number(key);
+    const index = arrayIndex(key);
     if (!Number.isInteger(index) || index < 0 || index >= target.length)
       throw new Error(`Invalid array index: ${key}`);
     target.splice(index, 1);
   } else if (
     target !== null &&
     typeof target === "object" &&
-    !isLosslessNumber(target)
+    !(target instanceof LosslessNumber)
   ) {
     if (!Object.hasOwn(target, key))
       throw new Error(`JSON Patch path not found: ${path}`);
@@ -156,7 +166,7 @@ export function applyJsonPatch(
   let result = clone(input);
   for (const operation of operations) {
     if (operation.op === "test") {
-      if (!jsonEqual(read(result, operation.path), operation.value))
+      if (!jsonValueEqual(read(result, operation.path), operation.value))
         throw new Error(`JSON Patch test failed at ${operation.path}`);
       continue;
     }

@@ -34,23 +34,29 @@ export function ChangeCards({ nav }: ChangeCardsProps) {
     row: Extract<UnifiedRow, { kind: "path" }>,
   ): string {
     const values: string[] = [];
+    const types: string[] = [];
     for (let at = index + 1; at <= index + 2; at += 1) {
       const line = rowAt(at);
       if (!line || line.kind === "path") break;
       values.push(spoken(line.text));
+      types.push(line.type);
       if (line.last) break;
     }
-    return `${row.of}, ${row.path}, ${values.join(" to ")}`;
+    // The value lines are hidden, so two scalars of different types say so ("79" to 79).
+    const [from, to] = types;
+    const typed =
+      to && from !== to && !types.some((t) => t === "object" || t === "array")
+        ? `, ${from} to ${to}`
+        : "";
+    return `${row.of}, ${row.path}, ${values.join(" to ")}${typed}`;
   }
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const current = rowAt(activeRow)?.change;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (current === undefined) return;
-      const next = current + (event.key === "ArrowDown" ? 1 : -1);
-      if (next >= 0 && next < nav.total) nav.goToChange(next);
+      // step counts from a change still on its way, so no press is lost.
+      nav.step(event.key === "ArrowDown" ? 1 : -1);
     } else if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
       nav.goToChange(event.key === "Home" ? 0 : nav.total - 1);
@@ -86,6 +92,7 @@ export function ChangeCards({ nav }: ChangeCardsProps) {
                 ref={active ? focused : undefined}
                 aria-label={label(index, row)}
                 onClick={() => nav.moveTo(index, false)}
+                onFocus={active ? undefined : () => nav.moveTo(index, false)}
               >
                 <span className="compare-card-text mono">{row.path}</span>
                 <span className="compare-pill" data-kind={row.of}>

@@ -91,6 +91,12 @@ def check_modes_and_views(page: Page) -> None:
     for view in ("Tree", "Raw"):
         page.get_by_role("tab", name=view).click()
         expect(page.get_by_role("tabpanel")).not_to_be_empty()
+    # With a document open, Compare mounts its lazy chunk: its inputs, not
+    # the shell's empty state or a loading placeholder.
+    modes.filter(has_text="Compare").click()
+    expect(page.get_by_role("region", name="Compare")).to_be_visible()
+    expect(page.get_by_test_id("compare-right")).to_be_visible()
+    modes.filter(has_text="View").click()
 
 
 def main() -> None:

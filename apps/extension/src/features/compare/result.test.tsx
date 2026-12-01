@@ -150,7 +150,8 @@ describe("Compare result, side by side (c2)", () => {
     const fold = await screen.findByRole("treeitem", {
       name: "1 unchanged: id",
     });
-    await user.click(fold);
+    // Focus alone, so only Enter can open it.
+    act(() => fold.focus());
     await user.keyboard("{Enter}");
     await waitFor(() => expect(rowNamed("unchanged, id, 48213")).toBeDefined());
     expect(rowNamed("1 unchanged: id").getAttribute("aria-expanded")).toBe(
@@ -341,6 +342,56 @@ describe("Compare result, side panel (c6)", () => {
   });
 });
 
+describe("Compare result, side panel (c6), cards", () => {
+  it("names both types on a card whose values read the same", async () => {
+    await compared('{"a":"79"}', '{"a":79}', 400);
+    expect(
+      await screen.findByRole("listitem", {
+        name: "changed, $.a, 79 to 79, string to number",
+      }),
+    ).toBeDefined();
+  });
+
+  it("counts every arrow press on the cards made before the worker answers", async () => {
+    await compared(LEFT, RIGHT, 400);
+    const cards = await screen.findByTestId("compare-cards");
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe(
+        "changed, $.status, paid to refunded",
+      ),
+    );
+    act(() => {
+      for (let press = 0; press < 3; press += 1)
+        fireEvent.keyDown(cards, { key: "ArrowDown", code: "ArrowDown" });
+    });
+    await waitFor(() =>
+      expect(within(summary()).getByText("4 of 5")).toBeDefined(),
+    );
+  });
+
+  it("focuses a card reached with End once its page arrives", async () => {
+    const members = (value: (i: number) => number) =>
+      `{${Array.from({ length: 300 }, (_, i) => `"k${i}":${value(i)}`).join(",")}}`;
+    await compared(
+      members((i) => i),
+      members((i) => i + 1_000),
+      400,
+    );
+    const cards = await screen.findByTestId("compare-cards");
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe(
+        "changed, $.k0, 0 to 1000",
+      ),
+    );
+    fireEvent.keyDown(cards, { key: "End", code: "End" });
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe(
+        "changed, $.k299, 299 to 1299",
+      ),
+    );
+  });
+});
+
 /** 2,000 members, three of them changed: k0005, k1000 and k1990. */
 function wide(): [string, string] {
   const members = (changed: boolean) =>
@@ -466,6 +517,43 @@ describe("Compare result, focus and keys", () => {
     expect(list().contains(document.activeElement)).toBe(true);
     await user.keyboard("{Escape}");
     expect(store.getState().compareStatus.kind).toBe("idle");
+  });
+
+  it("moves on from the stand-in tab stop once it takes focus", async () => {
+    const [left, right] = wide();
+    const { user } = await compared(left, right);
+    await screen.findByRole("treeitem", { name: "changed, k0005, 5 to 1" });
+    fireEvent.keyDown(window, { key: "ø", code: "KeyO", altKey: true });
+    await screen.findByRole("treeitem", { name: "unchanged, k0000, 0" });
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe(
+        "changed, k1990, 1990 to 1",
+      ),
+    );
+    act(() => {
+      vlist().scrollTop = 0;
+      fireEvent.scroll(vlist());
+    });
+    const stop = await waitFor(() => {
+      const found = list().querySelector<HTMLElement>(
+        '[role="treeitem"][tabindex="0"]',
+      );
+      expect(found?.getAttribute("aria-label")).not.toBe(
+        "changed, k1990, 1990 to 1",
+      );
+      return found!;
+    });
+    const name = stop.getAttribute("aria-label")!;
+    const items = [...list().querySelectorAll('[role="treeitem"]')];
+    const next = items[items.indexOf(stop) + 1]?.getAttribute("aria-label");
+    expect(next).toBeTruthy();
+    act(() => stop.focus());
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() =>
+      expect(rowNamed(next!).getAttribute("aria-selected")).toBe("true"),
+    );
+    expect(rowNamed(name).getAttribute("aria-selected")).toBe("false");
   });
 
   it("names the two documents over the columns", async () => {

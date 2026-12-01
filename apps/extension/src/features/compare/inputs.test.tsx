@@ -12,7 +12,14 @@ import { MiB } from "../../platform/types";
 import { LEFT, RIGHT } from "./fixtures";
 import { fake, renderCompare, spawnFake } from "./test-setup";
 
-vi.mock("./spawn", () => ({ spawnCompareWorker: () => spawnFake() }));
+/** Check workers started; one starts on a side's first validation. */
+const checks = vi.hoisted(() => ({ spawned: 0 }));
+vi.mock("./spawn", () => ({
+  spawnCompareWorker: () => {
+    checks.spawned++;
+    return spawnFake();
+  },
+}));
 vi.mock("../../store/compare-spawn", () => ({
   spawnCompareSession: () => spawnFake(),
 }));
@@ -171,6 +178,21 @@ describe("Compare inputs, running", () => {
     expect(store.getState().compareStatus.kind).toBe("idle");
     expect(rightBox().value).toBe(RIGHT);
   });
+
+  it("ends the run when a paste replaces the right side", async () => {
+    const { user, store } = await renderCompare({
+      docs: [["orders.json", LEFT]],
+    });
+    act(() => paste(RIGHT));
+    await waitFor(() => expect(runButton().disabled).toBe(false));
+    fake.hangRun = true;
+    await user.click(runButton());
+    fake.hangRun = false;
+    expect(store.getState().compareStatus.kind).toBe("running");
+    act(() => paste(LEFT));
+    expect(store.getState().compareStatus.kind).toBe("idle");
+    expect(rightBox().value).toBe(LEFT);
+  });
 });
 
 describe("Compare inputs, too large (c5)", () => {
@@ -203,5 +225,52 @@ describe("Compare inputs, too large (c5)", () => {
     expect(screen.getAllByText("Not loaded")).toHaveLength(2);
     expect(statusLine().textContent).toBe("Nothing loaded");
     expect(runButton().disabled).toBe(true);
+  });
+
+  /** Left: an open document 8 bytes under the 64 MB limit; right: pasted text. */
+  async function nearLimit() {
+    const rendered = await renderCompare({ docs: [["big.json", "{}"]] });
+    const { store } = rendered;
+    const [doc] = store.getState().docs;
+    act(() => {
+      store.setState({
+        docs: [
+          {
+            ...doc!,
+            source: Object.defineProperty(new Blob(["{}"]), "size", {
+              value: 64 * MiB - 8,
+            }),
+          },
+        ],
+      });
+    });
+    return rendered;
+  }
+
+  it("does not validate pasted text while the sides are above the limit", async () => {
+    const { store } = await nearLimit();
+    const before = checks.spawned;
+    act(() =>
+      store
+        .getState()
+        .setCompareSide("right", { kind: "text", text: '{"a":100}' }),
+    );
+    expect(statusLine().textContent).toBe("Nothing loaded");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(checks.spawned).toBe(before);
+  });
+
+  it("keeps the text editable above the limit, so deleting returns below it", async () => {
+    const { store } = await nearLimit();
+    act(() =>
+      store
+        .getState()
+        .setCompareSide("right", { kind: "text", text: '{"a":0}' }),
+    );
+    fireEvent.change(rightBox(), { target: { value: '{"a":100}' } });
+    expect(statusLine().textContent).toBe("Nothing loaded");
+    fireEvent.change(rightBox(), { target: { value: '{"a":1}' } });
+    expect(statusLine().textContent).not.toBe("Nothing loaded");
+    await waitFor(() => expect(runButton().disabled).toBe(false));
   });
 });

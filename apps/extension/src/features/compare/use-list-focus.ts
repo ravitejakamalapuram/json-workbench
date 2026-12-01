@@ -40,13 +40,18 @@ export function useListFocus(
   }, [activeRow, counts.version]);
 
   const asked = useRef(0);
+  // A requested focus whose row was still loading; taken when the row attaches.
+  const pending = useRef(false);
   useEffect(() => {
     const requested = focus > 0 && focus !== asked.current;
     asked.current = focus;
+    pending.current = requested;
     if (!requested && !box.current?.contains(document.activeElement)) return;
-    requestAnimationFrame(() =>
-      focused.current?.focus({ preventScroll: true }),
-    );
+    requestAnimationFrame(() => {
+      if (!focused.current) return;
+      pending.current = false;
+      focused.current.focus({ preventScroll: true });
+    });
   }, [focus, activeRow]);
 
   // The focused row unmounts when it scrolls away, and focus would fall to
@@ -55,6 +60,10 @@ export function useListFocus(
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
+    if (pending.current && focused.current) {
+      pending.current = false;
+      focused.current.focus({ preventScroll: true });
+    }
     const now = document.activeElement;
     if (element.contains(now)) hadFocus.current = true;
     else if (hadFocus.current && (now === null || now === document.body))

@@ -73,18 +73,13 @@ export function Inputs() {
       .setCompareSide("left", { kind: "doc", docId: activeDocId, pointer: "" });
   }, [store, left, docs, activeDocId]);
 
-  const leftState = sideState(
-    left,
-    docs,
-    useCheck(left.kind === "text" ? left.text : null),
-  );
-  const rightState = sideState(
-    right,
-    docs,
-    useCheck(right.kind === "text" ? right.text : null),
-  );
   const bytes = [sideBytes(left, docs), sideBytes(right, docs)] as const;
   const tooLarge = bytes[0] + bytes[1] > limitMb * MiB;
+  // Above the limit nothing is validated: null also aborts a pending check.
+  const checked = (side: CompareSide) =>
+    side.kind === "text" && !tooLarge ? side.text : null;
+  const leftState = sideState(left, docs, useCheck(checked(left)));
+  const rightState = sideState(right, docs, useCheck(checked(right)));
   const running = status.kind === "running";
   const canRun =
     leftState.kind === "valid" &&

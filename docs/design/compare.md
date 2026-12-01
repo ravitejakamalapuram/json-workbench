@@ -156,7 +156,7 @@ Rejected:
 `features/compare/compare.worker.ts` serves `compareHandlers` from `compare-ops.ts` (plain functions, unit-tested without a worker, as `query-ops.ts` is). It is started through `features/compare/spawn.ts` so tests can pass `fakeWorker`. Two clients use the script:
 
 - the **checker**: `terminable`, one call per pasted text, ended by the next keystroke;
-- the **session**: one worker per comparison. It lives while its result is shown and is terminated when a new comparison starts, on "Edit inputs", when a side's document is closed or edited, and on `clearLocalData`. It is disposable in the sense of the brief: never reused for another comparison, and Cancel ends it.
+- the **session**: one worker per comparison. It lives while its result is shown and is terminated when a new comparison starts, on "Edit inputs", when a side's document is closed, when a side changes during the run, and on `clearLocalData`. Editing a compared document does not end it: the result is marked stale (section 5, "Stale"). Once ended, the session handle rejects every call without reaching the worker client, so a retained handle cannot start a worker the slice no longer owns. It is disposable in the sense of the brief: never reused for another comparison, and Cancel ends it.
 
 The session keeps the two parsed values (about 7x the source bytes, TARGET.md Measured) until it ends, including while the person looks at View and comes back. That is the cost of not recomputing, and it is exactly what the memory limit setting bounds.
 
@@ -323,8 +323,8 @@ type CompareStatus =
 - **Compare** is enabled when both sides are valid and the size check passes. `Mod+Enter` runs it from either box.
 - **Size (c5)**: checked on the page from `Blob.size`, before any worker starts: if `left + right` is above `materializeLimitMb`, the banner replaces the action ("Compare loads both sides into memory: 312 MB + 309 MB is above the 64 MB limit." with the Settings link and the JSONPath hint) and the boxes say "Not loaded". Inside the limit, each side's `loadValue` gets `maxBytes = limit × side / (left + right)`, so the two value-count budgets add up to one limit. A `TooLargeError` from `loadValue` (too many values, too deep) is shown in the same banner with its own message.
 - **Swap sides** swaps the two sides; after a result it swaps and compares again in a new session. Rejected: mirroring the finished tree, a second code path whose tie-breaking would not match a fresh run.
-- **Running**: the boxes stay, the button becomes Cancel with the phase ("Loading left…", "Loading right…", "Comparing…"). Cancel terminates the worker.
-- **Stale**: if a compared document is edited or closed, the result shows "orders.json changed since this comparison." with "Compare again"; the session is ended when the document closes.
+- **Running**: the boxes stay, the button becomes Cancel with the phase ("Loading left…", "Loading right…", "Comparing…"). Cancel terminates the worker. Changing either side while running (typing, a paste, a file, another tab, Swap sides) ends the run the same way, so a result for the replaced side never shows as current.
+- **Stale**: if a compared document is edited, the result shows "orders.json changed since this comparison." with "Compare again", and the session stays: rows, folds, Only changes, change navigation, details and Copy as JSON Patch keep working on the values that were compared, which the banner names as old. Closing a compared document ends the session and returns to the inputs; it is not a stale state.
 - `needsDocument` is `true`: with nothing open the shell's empty state shows, and a first paste there becomes the left document. Comparing two pastes with no document open is left for later.
 
 ## 6. Decision 3: how each part derives from the model
@@ -474,7 +474,7 @@ Benchmark (`large-data.bench.ts`, not a gate): two 32 MB record arrays with 1% e
 42. `runCompare` passes each side's Blob, format and share of the limit; a text side is wrapped in a Blob.
 43. A second `runCompare` ends the first session; `resetCompare`, closing a compared document and `clearLocalData` end it; `cancelCompare` returns to the inputs.
 44. `swapCompareSides` after a result runs again with the sides exchanged.
-45. A compared document that is edited marks the result stale.
+45. A compared document that is edited marks the result stale and keeps the session (rows and `patch` still answer); closing one ends it (43). Changing a side during a run ends the run and returns to the inputs; an ended session rejects calls without starting a worker.
 
 ### Components (`features/compare/*.test.tsx`, with `fakeWorker`)
 

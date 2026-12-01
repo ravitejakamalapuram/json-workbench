@@ -331,6 +331,7 @@ export class CompareLayout {
           kind: side,
           change,
           text: changedText(value, other, LIMITS.previewChars).text,
+          type: nodeKind(value),
           last,
         });
       }

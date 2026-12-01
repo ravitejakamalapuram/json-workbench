@@ -110,6 +110,30 @@ describe("compare slice", () => {
     expect(store.getState().compareStatus.kind).toBe("idle");
   });
 
+  it("ends a run in flight when a side changes, so its result never shows", async () => {
+    const { store } = await ready();
+    const running = store.getState().runCompare();
+    expect(store.getState().compareStatus.kind).toBe("running");
+    store.getState().setCompareSide("right", { kind: "text", text: '{"v":2}' });
+    await running;
+    expect(store.getState().compareStatus.kind).toBe("idle");
+    expect(store.getState().compareRight).toEqual({
+      kind: "text",
+      text: '{"v":2}',
+    });
+  });
+
+  it("refuses calls on an ended session without starting another worker", async () => {
+    const { store } = await ready();
+    await store.getState().runCompare();
+    const session = sessionOf(store);
+    store.getState().resetCompare();
+    const before = workers.length;
+    await ended(session);
+    await expect(session.patch()).rejects.toThrow();
+    expect(workers.length).toBe(before);
+  });
+
   it("swaps and compares again after a result", async () => {
     const { store } = await ready();
     await store.getState().runCompare();

@@ -320,11 +320,65 @@ describe("alignArrays", () => {
   });
 
   it("falls back to position for a large gap without anchors and stays a correct patch", () => {
-    const left = Array.from({ length: 1_000 }, (_, i) => i % 2);
-    const right = [...left.slice(0, 500), 7, ...left.slice(500)];
+    // Neither end trims and every shared value repeats, so no anchor exists.
+    const left = [0, 1, 0, 1];
+    const right = [9, 0, 1, 0, 1, 8];
+    expect(alignArrays(left, right, { dpCells: 16 })).toEqual([
+      { kind: "pair", left: 0, right: 0 },
+      { kind: "pair", left: 1, right: 1 },
+      { kind: "pair", left: 2, right: 2 },
+      { kind: "pair", left: 3, right: 3 },
+      { kind: "added", right: 4 },
+      { kind: "added", right: 5 },
+    ]);
     const result = compareJson(left, right, { dpCells: 16 });
-    expect(result.root).not.toBeNull();
     expect(applyJsonPatch(left, comparisonToPatch(result))).toEqual(right);
+  });
+
+  it("bounds anchor rescans when each gap exposes only one more anchor", () => {
+    // x1 is the only unique match; each trailing gap makes the next x unique.
+    const n = 4_000;
+    const left = Array.from({ length: n }, (_, i) => `x${i}`);
+    const right: string[] = [];
+    for (let k = 1; k < n; k += 1) right.push(left[k]!, left[k - 1]!);
+    right.push(left[n - 1]!, "!");
+    const started = performance.now();
+    const result = compareJson(left, right);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(applyJsonPatch(left, comparisonToPatch(result))).toEqual(right);
+  });
+
+  it("still pairs records by a late identity member within the scan budget", () => {
+    const record = (id: number, v: number) => ({
+      a: 0,
+      b: 0,
+      c: 0,
+      d: 0,
+      id,
+      v,
+    });
+    const left = Array.from({ length: 2_000 }, (_, i) => record(i, 0));
+    const right = [record(-1, 1), ...left.map((_, i) => record(i, 1))];
+    const added = alignArrays(left, right).filter((op) => op.kind === "added");
+    expect(added).toEqual([{ kind: "added", right: 0 }]);
+  });
+
+  it("notes key order only for pairs the alignment keeps", () => {
+    const left = '[{"a":1,"b":2},2,3]';
+    const right = '[2,3,{"b":2,"a":1}]';
+    expect(cmp(left, right).keyOrderDiffers).toBe(false);
+    expect(cmp(left, right, 0).keyOrderDiffers).toBe(false);
+    expect(cmp('[{"a":1,"b":2},2]', '[{"b":2,"a":1},2]').keyOrderDiffers).toBe(
+      true,
+    );
+  });
+
+  it("treats a member named isLosslessNumber as an ordinary member", () => {
+    const result = cmp(
+      '{"isLosslessNumber":true,"x":1}',
+      '{"isLosslessNumber":true,"x":2}',
+    );
+    expect(changes(result)).toEqual(["changed /x"]);
   });
 
   it("never calls a hash collision equal", () => {

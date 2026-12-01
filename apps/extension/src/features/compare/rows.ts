@@ -65,6 +65,7 @@ export type UnifiedRow =
       readonly kind: "left" | "right";
       readonly change: number;
       readonly text: string;
+      readonly type: NodeKind;
       readonly last: boolean;
     };
 
@@ -102,5 +103,6 @@ export type RunResult = {
   readonly rows: RowCounts;
   /** For the identical state: what differed that did not count. */
   readonly keyOrderDiffers: boolean;
-  readonly textDiffers: boolean;
+  /** null when only selected values were compared, so their text was not checked. */
+  readonly textDiffers: boolean | null;
 };

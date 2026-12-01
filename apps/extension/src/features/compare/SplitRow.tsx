@@ -70,6 +70,8 @@ export function SplitRowView({
     tabIndex: tabStop ? 0 : -1,
     ref: active ? focusRef : undefined,
     "data-active": active ? "" : undefined,
+    // A stand-in tab stop reached with Tab becomes the active row, so the keys start from it.
+    onFocus: active ? undefined : onSelect,
   } as const;
   if (!row)
     return (

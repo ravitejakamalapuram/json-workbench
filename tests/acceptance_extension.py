@@ -12,6 +12,7 @@ the data-testid hooks listed per item in TARGET.md section 4. Not a CI gate
 
 from __future__ import annotations
 
+import json
 import re
 import tempfile
 from pathlib import Path
@@ -183,11 +184,24 @@ def journey(page: Page, files: dict[str, Path], steps: Steps) -> None:
         expect(summary).to_contain_text("Change 1 of 2")
         page.keyboard.press("Alt+ArrowDown")
         expect(summary).to_contain_text("Change 2 of 2")
+        # Cleared first: the clipboard still holds the pasted right side,
+        # which also contains the new number.
+        page.evaluate("navigator.clipboard.writeText('')")
         run_command(page, "Copy as JSON Patch")
         page.wait_for_function(
-            "(big) => navigator.clipboard.readText().then((text) => text.includes(big))",
-            arg=BIG[:-1] + "6",
+            "() => navigator.clipboard.readText().then((text) => text.startsWith('['))"
         )
+        # Numbers as text, so the big one is checked digit for digit.
+        patch = json.loads(
+            page.evaluate("navigator.clipboard.readText()"),
+            parse_int=str,
+            parse_float=str,
+        )
+        ops = sorted((operation["op"], operation["path"]) for operation in patch)
+        assert ops == [("add", "/items/0"), ("replace", "/id")], patch
+        values = {operation["path"]: operation["value"] for operation in patch}
+        assert values["/id"] == BIG[:-1] + "6", patch
+        assert values["/items/0"] == {"name": "Zoe", "age": "20"}, patch
         page.keyboard.press("Escape")
         expect(page.get_by_test_id("compare-right")).to_be_visible()
 

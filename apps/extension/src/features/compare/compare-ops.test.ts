@@ -94,6 +94,20 @@ describe("compare worker: run", () => {
     });
   });
 
+  it("does not claim a text difference for equal selected values it did not read as text", async () => {
+    const source = new Blob(['{"a":{"x":1},"b":2}']);
+    const { run } = createCompareHandlers();
+    const result = await run(
+      {
+        left: side("", { source, pointer: "/a" }),
+        right: side("", { source, pointer: "/a" }),
+        maxBytes: 64 * MiB,
+      },
+      ctx(),
+    );
+    expect(result).toMatchObject({ textDiffers: null, keyOrderDiffers: false });
+  });
+
   it("reads the two whole texts again only when nothing differs", async () => {
     const reads = vi.mocked(readBytes);
     reads.mockClear();

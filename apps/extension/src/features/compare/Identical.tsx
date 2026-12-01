@@ -5,6 +5,10 @@ import { Button } from "../../app/ui/Button";
 import type { RunResult } from "./rows";
 
 function why({ keyOrderDiffers, textDiffers }: RunResult): string {
+  if (textDiffers === null)
+    return keyOrderDiffers
+      ? "Key order differs, and that never counts as a change."
+      : "Only the selected values were compared, not their text.";
   if (!textDiffers) return "The two texts are the same, byte for byte.";
   if (keyOrderDiffers)
     return "Key order and formatting differ, and those never count as changes.";

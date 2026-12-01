@@ -129,18 +129,25 @@ export function sizeProblem(left: Blob, right: Blob, limitMb: number): boolean {
   return left.size + right.size > limitMb * MiB;
 }
 
-function sessionOf(client: WorkerClient<CompareOps>): CompareSession {
+/** `live` is false once the slice ended this worker: a call then rejects instead of spawning another. */
+function sessionOf(
+  client: WorkerClient<CompareOps>,
+  live: () => boolean,
+): CompareSession {
+  const call: WorkerClient<CompareOps>["call"] = (op, args) =>
+    live()
+      ? client.call(op, args)
+      : Promise.reject(new Error("This comparison has ended."));
   return {
-    rows: (layout, offset, limit) =>
-      client.call("rows", { layout, offset, limit }),
-    setFold: (id, open) => client.call("setFold", { id, open }),
-    setOnlyChanges: (on, keep) => client.call("setOnlyChanges", { on, keep }),
-    locate: (change, layout) => client.call("locate", { change, layout }),
+    rows: (layout, offset, limit) => call("rows", { layout, offset, limit }),
+    setFold: (id, open) => call("setFold", { id, open }),
+    setOnlyChanges: (on, keep) => call("setOnlyChanges", { on, keep }),
+    locate: (change, layout) => call("locate", { change, layout }),
     step: async (layout, row, direction) =>
-      (await client.call("step", { layout, row, direction }))?.change ?? null,
-    detail: (change) => client.call("detail", { change }),
-    value: (change, side) => client.call("value", { change, side }),
-    patch: () => client.call("patch", {}),
+      (await call("step", { layout, row, direction }))?.change ?? null,
+    detail: (change) => call("detail", { change }),
+    value: (change, side) => call("value", { change, side }),
+    patch: () => call("patch", {}),
     end: () => client.terminate(),
   };
 }
@@ -167,6 +174,10 @@ export function createCompareSlice(
     const end = () => {
       client?.terminate();
       client = null;
+    };
+    const cancel = () => {
+      end();
+      set({ compareStatus: { kind: "idle" } });
     };
 
     // A compared document that closes takes its result, or its run in flight, with it.
@@ -225,7 +236,7 @@ export function createCompareSlice(
             kind: "done",
             summary: result.summary,
             result,
-            session: sessionOf(mine),
+            session: sessionOf(mine, () => client === mine),
             compared: { left: left.source, right: right.source },
             docs: compared,
           },
@@ -248,13 +259,17 @@ export function createCompareSlice(
       compareLeft: { kind: "text", text: "" },
       compareRight: { kind: "text", text: "" },
       compareStatus: { kind: "idle" },
-      setCompareSide: (side, value) =>
-        set(side === "left" ? { compareLeft: value } : { compareRight: value }),
+      setCompareSide: (side, value) => {
+        set(side === "left" ? { compareLeft: value } : { compareRight: value });
+        // A run in flight compares the old side: its result would show as current.
+        if (get().compareStatus.kind === "running") cancel();
+      },
       swapCompareSides: () => {
         const { compareLeft, compareRight, compareStatus } = get();
         set({ compareLeft: compareRight, compareRight: compareLeft });
         // A fresh run, not a mirrored tree: its tie-breaking matches any other run.
         if (compareStatus.kind === "done") void run();
+        else if (compareStatus.kind === "running") cancel();
       },
       runCompare: run,
       comparePatch: () => {
@@ -263,14 +278,8 @@ export function createCompareSlice(
           ? status.session.patch()
           : Promise.reject(new Error("Compare two documents first."));
       },
-      resetCompare: () => {
-        end();
-        set({ compareStatus: { kind: "idle" } });
-      },
-      cancelCompare: () => {
-        end();
-        set({ compareStatus: { kind: "idle" } });
-      },
+      resetCompare: cancel,
+      cancelCompare: cancel,
     };
   };
 }

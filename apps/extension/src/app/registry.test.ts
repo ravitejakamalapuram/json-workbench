@@ -59,7 +59,7 @@ export function registryProblems(r: Registry): string[] {
       (id) => `duplicate action ${id}`,
     ),
   ];
-  const owners = new Map<string, string>();
+  const owners = new Map<string, string[]>();
   for (const { id, shortcut, run } of r.actions) {
     if (!shortcut) continue;
     const owner = id.slice(0, id.indexOf("."));
@@ -67,11 +67,19 @@ export function registryProblems(r: Registry): string[] {
       problems.push(`${id}: "${shortcut}" is not in canonical form`);
     else if (!NAMESPACES[owner]?.test(shortcut))
       problems.push(`${id}: "${shortcut}" is outside the ${owner} namespace`);
-    const taken = owners.get(shortcut);
-    const takenRun = r.actions.find((a) => a.id === taken)?.run;
-    if (taken && (!shared(shortcut, taken, id) || run || takenRun))
+    // Every earlier action on the key, not only the last (tree, compare, tree).
+    const earlier = owners.get(shortcut) ?? [];
+    const taken = earlier
+      .filter(
+        (other) =>
+          !shared(shortcut, other, id) ||
+          run ||
+          r.actions.find((a) => a.id === other)?.run,
+      )
+      .pop();
+    if (taken)
       problems.push(`${id}: "${shortcut}" is already used by ${taken}`);
-    owners.set(shortcut, id);
+    owners.set(shortcut, [...earlier, id]);
   }
   return problems;
 }
@@ -137,6 +145,25 @@ describe("registryProblems", () => {
             shortcut: "Alt+ArrowDown",
             placement: [],
           },
+          // Owners alternate, so each adjacent pair is allowed; the two tree ones are not.
+          {
+            id: "tree.first",
+            label: "First",
+            shortcut: "Alt+ArrowUp",
+            placement: [],
+          },
+          {
+            id: "compare.up",
+            label: "Up",
+            shortcut: "Alt+ArrowUp",
+            placement: [],
+          },
+          {
+            id: "tree.second",
+            label: "Second",
+            shortcut: "Alt+ArrowUp",
+            placement: [],
+          },
         ],
       }),
     ).toEqual([
@@ -148,6 +175,7 @@ describe("registryProblems", () => {
       'compare.again: "Alt+ArrowDown" is already used by compare.next',
       'raw.wrap: "Alt+ArrowDown" is outside the raw namespace',
       'raw.wrap: "Alt+ArrowDown" is already used by compare.again',
+      'tree.second: "Alt+ArrowUp" is already used by tree.first',
     ]);
   });
 });

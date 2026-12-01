@@ -127,9 +127,7 @@ export function SideBox(props: SideBoxProps) {
         <span className="compare-spacer" />
         {!notLoaded && <Validity state={state} />}
       </div>
-      {notLoaded ? (
-        <p className="compare-empty muted">Not loaded</p>
-      ) : value.kind === "text" ? (
+      {value.kind === "text" ? (
         <>
           <textarea
             className="compare-text"
@@ -171,6 +169,8 @@ export function SideBox(props: SideBoxProps) {
             </div>
           )}
         </>
+      ) : notLoaded ? (
+        <p className="compare-empty muted">Not loaded</p>
       ) : doc ? (
         <Preview doc={doc} />
       ) : (

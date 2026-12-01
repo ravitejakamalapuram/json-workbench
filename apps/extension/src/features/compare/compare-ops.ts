@@ -141,10 +141,13 @@ export function createCompareHandlers(): Handlers<CompareOps> {
       const layout = new CompareLayout(comparison);
       const whole = left.pointer === "" && right.pointer === "";
       // Only the identical state shows it, so two whole Blobs are read only then.
+      // Selected values are not compared as text: null, not a difference.
       const textDiffers =
-        comparison.root !== null || !whole || left.format !== right.format
+        comparison.root !== null || left.format !== right.format
           ? true
-          : !(await sameBytes(left.source, right.source));
+          : whole
+            ? !(await sameBytes(left.source, right.source))
+            : null;
       signal.throwIfAborted();
       session = { comparison, layout };
       return {

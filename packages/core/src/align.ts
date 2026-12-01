@@ -40,6 +40,13 @@ const IDENTITY_MEMBERS = 8;
 /** Similarity reads at most this many direct members of each element, so one table cell costs a bounded amount. */
 const SIMILARITY_MEMBERS = 64;
 const EXACT = 1_000;
+/**
+ * Anchor scans may read each element this many times in all; past it, regions pair by position.
+ * Identity scans are not charged: each follows a charged anchor scan and reads its region at most IDENTITY_MEMBERS times.
+ */
+const SCAN_PASSES = 4;
+/** Nested anchor scans deeper than this pair by position, so a chain of one-anchor regions cannot overflow the stack. */
+const SCAN_DEPTH = 256;
 
 // ------------------------------------------------------------------ hashing
 
@@ -153,13 +160,18 @@ type Aligner = {
   readonly cells: number;
   /** Table cells this array may still spend. */
   budget: number;
+  /** Elements anchor scans may still read, and how deeply they are nested now. */
+  scan: number;
+  depth: number;
   readonly flags: Flags;
   readonly out: AlignOp[];
 };
 
-function equalAt(a: Aligner, i: number, j: number): boolean {
+/** Equal elements; `note` records key order, so only pairs the alignment emits set the flag. */
+function equalAt(a: Aligner, i: number, j: number, note = true): boolean {
   return (
-    a.l[i]!.hash === a.r[j]!.hash && jsonEqual(a.left[i], a.right[j], a.flags)
+    a.l[i]!.hash === a.r[j]!.hash &&
+    jsonEqual(a.left[i], a.right[j], note ? a.flags : undefined)
   );
 }
 
@@ -216,7 +228,7 @@ export function region(
 
 /** EXACT for an equal pair, 500 to 999 for a similar one, 0 otherwise. */
 function weight(a: Aligner, i: number, j: number): number {
-  if (equalAt(a, i, j)) return EXACT;
+  if (equalAt(a, i, j, false)) return EXACT;
   const score = similarity(a.l[i]!, a.r[j]!);
   if (score < 0.5) return 0;
   return 500 + Math.min(499, Math.floor((score - 0.5) * 2 * 499));
@@ -264,8 +276,10 @@ function table(a: Aligner, l0: number, l1: number, r0: number, r1: number) {
   let rj = r0;
   for (const [pl, pr, exact] of pairs) {
     gap(a, li, pl, rj, pr);
-    if (exact) pushSame(a.out, pl, pr, 1);
-    else a.out.push({ kind: "pair", left: pl, right: pr });
+    if (exact) {
+      equalAt(a, pl, pr);
+      pushSame(a.out, pl, pr, 1);
+    } else a.out.push({ kind: "pair", left: pl, right: pr });
     li = pl + 1;
     rj = pr + 1;
   }
@@ -274,6 +288,39 @@ function table(a: Aligner, l0: number, l1: number, r0: number, r1: number) {
 
 /** Large region: split on elements unique on both sides and equal, in increasing order on both. */
 function anchored(a: Aligner, l0: number, l1: number, r0: number, r1: number) {
+  const size = l1 - l0 + r1 - r0;
+  if (a.scan < size || a.depth >= SCAN_DEPTH) {
+    positional(a, l0, l1, r0, r1);
+    return;
+  }
+  a.scan -= size;
+  a.depth += 1;
+  scanAnchors(a, l0, l1, r0, r1);
+  a.depth -= 1;
+}
+
+/** The stated fallback: pair by position, then the rest added or removed. */
+function positional(
+  a: Aligner,
+  l0: number,
+  l1: number,
+  r0: number,
+  r1: number,
+) {
+  const shared = Math.min(l1 - l0, r1 - r0);
+  for (let k = 0; k < shared; k += 1)
+    if (equalAt(a, l0 + k, r0 + k)) pushSame(a.out, l0 + k, r0 + k, 1);
+    else a.out.push({ kind: "pair", left: l0 + k, right: r0 + k });
+  gap(a, l0 + shared, l1, r0 + shared, r1);
+}
+
+function scanAnchors(
+  a: Aligner,
+  l0: number,
+  l1: number,
+  r0: number,
+  r1: number,
+) {
   const counts = (elements: readonly Element[], from: number, to: number) => {
     const seen = new Map<number, number>();
     for (let k = from; k < to; k += 1) {
@@ -287,30 +334,20 @@ function anchored(a: Aligner, l0: number, l1: number, r0: number, r1: number) {
   const candidates: [number, number][] = [];
   for (const [h, i] of left) {
     const j = right.get(h);
-    if (
-      i >= 0 &&
-      j !== undefined &&
-      j >= 0 &&
-      jsonEqual(a.left[i], a.right[j], a.flags)
-    )
+    if (i >= 0 && j !== undefined && j >= 0 && jsonEqual(a.left[i], a.right[j]))
       candidates.push([i, j]);
   }
   candidates.sort((x, y) => x[0] - y[0]);
   const anchors = increasing(candidates);
   if (!anchors.length) {
-    if (identityAnchored(a, l0, l1, r0, r1)) return;
-    // The stated fallback: pair by position, then the rest added or removed.
-    const shared = Math.min(l1 - l0, r1 - r0);
-    for (let k = 0; k < shared; k += 1)
-      if (equalAt(a, l0 + k, r0 + k)) pushSame(a.out, l0 + k, r0 + k, 1);
-      else a.out.push({ kind: "pair", left: l0 + k, right: r0 + k });
-    gap(a, l0 + shared, l1, r0 + shared, r1);
+    if (!identityAnchored(a, l0, l1, r0, r1)) positional(a, l0, l1, r0, r1);
     return;
   }
   let li = l0;
   let rj = r0;
   for (const [i, j] of anchors) {
     region(a, li, i, rj, j);
+    equalAt(a, i, j);
     pushSame(a.out, i, j, 1);
     li = i + 1;
     rj = j + 1;
@@ -410,6 +447,8 @@ export function aligner(
     r: right.map((value) => describe(value, hash)),
     cells: options.dpCells ?? DP_CELLS,
     budget: options.dpBudget ?? DP_BUDGET,
+    scan: SCAN_PASSES * (left.length + right.length),
+    depth: 0,
     flags,
     out: [],
   };
