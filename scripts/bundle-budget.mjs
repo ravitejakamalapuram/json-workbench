@@ -12,18 +12,22 @@ const KB = 1024;
 // `chunkOwner`, the file name without its hash); a chunk not listed gets the
 // fallback, so a new chunk is a deliberate decision. `entry` applies to the
 // sum of everything index.html loads before first paint. Each is the measured
-// size of the first release plus 10%, rounded up (see --ratchet).
+// size of the first release plus 10%, rounded up (see --ratchet). Compare
+// raised the entry by its registered actions and the slice's run (103.7 KB
+// measured); its mode and worker are lazy chunks.
 export const LIMITS = {
-  entry: 103,
+  entry: 105,
   chunks: {
     app: 2,
     "app-export": 2,
     "app-settings": 2,
     background: 1,
+    "features-compare": 9,
     "features-jwt": 4,
     "features-yaml": 2,
     shared: 1,
     "views-raw": 123,
+    "worker-compare": 19,
     "worker-doc": 17,
     "worker-export": 10,
     "worker-features-yaml": 35,

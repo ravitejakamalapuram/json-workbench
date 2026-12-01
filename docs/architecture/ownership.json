@@ -17,7 +17,11 @@
   "table": ["apps/extension/src/views/table/"],
   "compare": [
     "apps/extension/src/features/compare/",
-    "apps/extension/src/store/compare."
+    "apps/extension/src/store/compare.",
+    "packages/core/src/compare.",
+    "packages/core/src/align.",
+    "packages/core/src/json-equal.",
+    "packages/core/src/diff."
   ],
   "transform": [
     "apps/extension/src/features/transform/",
