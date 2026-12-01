@@ -109,6 +109,26 @@ describe("Compare result, side by side (c2)", () => {
     await waitFor(() => expect(announce().textContent).toBe("Change 1 of 5"));
   });
 
+  it("counts every press of Alt+Down made before the worker answers", async () => {
+    await compared();
+    const status = await screen.findByRole("treeitem", {
+      name: "changed, status, paid to refunded",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(status));
+    // Three presses in a row, as a held key repeats: none waits for the
+    // worker's answer to the one before.
+    act(() => {
+      for (let press = 0; press < 3; press += 1)
+        fireEvent.keyDown(document.activeElement ?? document.body, {
+          key: "ArrowDown",
+          code: "ArrowDown",
+          altKey: true,
+        });
+    });
+    await waitFor(() => expect(announce().textContent).toBe("Change 4 of 5"));
+    expect(await within(summary()).findByText("Change 4 of 5")).toBeDefined();
+  });
+
   it("turns Only changes off and on with Alt+O, read from the key code as on macOS", async () => {
     await compared();
     await screen.findByRole("treeitem", {

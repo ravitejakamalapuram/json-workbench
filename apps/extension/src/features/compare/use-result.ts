@@ -1,7 +1,7 @@
 // The result's navigation: the active row, Change k of N, folds and Only
 // changes, all answered by the session worker and kept in view-state.ts so
 // they survive a mode switch. Both layouts share one change ordinal.
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { CompareSession } from "../../store/compare";
 import { useRowPages, type RowPages } from "./row-pages";
 import type { CompareRow, Layout, RowCounts, RunResult } from "./rows";
@@ -64,13 +64,26 @@ export function useResult(
     [layout],
   );
 
+  // The change the last step is heading for until the worker answers: a held
+  // Alt+Down repeats faster than that, and each press must count from it,
+  // not from the row still on screen.
+  const target = useRef<number | null>(null);
+
   const goToChange = useCallback(
     (change: number) => {
-      void session.locate(change, layout).then((moved) => {
-        if (compareView.getState().session !== session) return;
-        settle(moved, change, true);
-        compareView.setState({ announce: `Change ${change + 1} of ${total}` });
-      });
+      target.current = change;
+      void session
+        .locate(change, layout)
+        .then((moved) => {
+          if (compareView.getState().session !== session) return;
+          settle(moved, change, true);
+          compareView.setState({
+            announce: `Change ${change + 1} of ${total}`,
+          });
+        })
+        .finally(() => {
+          if (target.current === change) target.current = null;
+        });
     },
     [session, layout, settle, total],
   );
@@ -131,7 +144,7 @@ export function useResult(
 
   const step = useCallback(
     (direction: 1 | -1) => {
-      const current = changeOf(active);
+      const current = target.current ?? changeOf(active);
       if (current !== null) {
         const next = current + direction;
         if (next >= 0 && next < total) goToChange(next);
