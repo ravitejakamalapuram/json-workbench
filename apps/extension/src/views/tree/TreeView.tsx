@@ -26,6 +26,7 @@ import type {
   ViewProps,
 } from "../../platform/types";
 import { useAppStoreApi } from "../../store";
+import { ReferenceHost } from "../../features/query/ReferenceHost";
 import { SearchBar, useInlineSearch } from "./SearchBar";
 import { useSearch, useSearchRunner } from "./search";
 import { createTreeModel, ignoreAbort, type Row } from "./tree-model";
@@ -129,7 +130,22 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
   useTreeActions(index, model, active, doc);
   const sidePanel = useSidePanel();
   const hidden = useOnlyMatches(index, model);
-  const hiddenNote = hidden ? hiddenText(hidden) : "";
+  // The person's own tree comes back when the filter goes, and the hit they
+  // stepped to may sit in a branch it has closed: open the way to it again.
+  const filtering = hidden !== null;
+  const wasFiltering = useRef(filtering);
+  useEffect(() => {
+    const was = wasFiltering.current;
+    wasFiltering.current = filtering;
+    if (!was || filtering) return;
+    const { selection } = store.getState();
+    if (selection?.docId === doc.id)
+      void goTo({ via: selection.via ?? [], pointer: selection.pointer });
+  }, [filtering, store, doc.id, goTo]);
+  const capped = useSearch(index, (state) =>
+    state.capped ? state.hits.length : null,
+  );
+  const hiddenNote = hidden ? hiddenText(hidden, capped) : "";
 
   const markers = useMemo(() => {
     const byPointer = new Map<Pointer, Marker[]>();
@@ -250,6 +266,7 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
       </div>
       {hiddenNote && <p className="tree-hidden">{hiddenNote}</p>}
       {sidePanel && <QueryResultsStrip doc={doc} index={index} />}
+      <ReferenceHost index={index} />
     </div>
   );
 }

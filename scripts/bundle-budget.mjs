@@ -16,6 +16,10 @@ const KB = 1024;
 // raised the entry by its registered actions and the slice's run (103.7 KB
 // measured); its mode and worker are lazy chunks.
 export const LIMITS = {
+  // 103 until the JSONPath reference: its openers (the "?" button, the
+  // examples' link, the palette action) cost 0.4 KB here; the panel and its
+  // content load apart as features-query. With Compare merged in, the entry
+  // measured 104.7 KB.
   entry: 105,
   chunks: {
     app: 2,
@@ -24,6 +28,7 @@ export const LIMITS = {
     background: 1,
     "features-compare": 9,
     "features-jwt": 4,
+    "features-query": 4,
     "features-yaml": 2,
     shared: 1,
     "views-raw": 123,

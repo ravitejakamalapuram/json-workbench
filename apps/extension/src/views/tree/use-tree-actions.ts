@@ -13,6 +13,7 @@ import {
 import { TREE_ACTIONS } from "./actions";
 import {
   focusSearch,
+  openReference,
   stepMatch,
   toggleJsonPath,
   toggleOnlyMatches,
@@ -62,6 +63,10 @@ export function useTreeActions(
       toggleJsonPath(index);
       focusSearch(index);
     }, [index]),
+  );
+  useActionHandler(
+    TREE_ACTIONS.jsonPathReference,
+    useCallback(() => openReference(index), [index]),
   );
   useActionHandler(
     TREE_ACTIONS.onlyMatches,

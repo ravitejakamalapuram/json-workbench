@@ -19,9 +19,9 @@ import { queryValues } from "./run";
 const indexOf = ({ status }: DocumentModel): DocumentIndex | null =>
   status.kind === "ready" || status.kind === "indexing" ? status.index : null;
 
-/** "orders.json" opens its results as "orders · $..price". */
-const resultsName = (doc: DocumentModel, query: string) =>
-  `${doc.name.replace(/\.[^.]+$/, "")} · ${query}`;
+/** "orders.json" opens its results as "orders · $..price"; a capped list says it is the first part. */
+const resultsName = (doc: DocumentModel, query: string, first: string) =>
+  `${doc.name.replace(/\.[^.]+$/, "")} · ${query}${first ? ` (first ${first})` : ""}`;
 
 /**
  * The one Copy or Open running per document: a second click replaces it, and
@@ -35,6 +35,10 @@ export function useResultActions(doc: DocumentModel, index: DocumentIndex) {
   const store = useAppStoreApi();
   const matches = useSearch(index, (state) => state.matches);
   const ran = useSearch(index, (state) => state.ran ?? "");
+  // Hits stop at LIMITS.searchHits: Copy and Open carry only those, and say so.
+  const first = useSearch(index, (state) =>
+    state.capped ? state.matches.length.toLocaleString("en-US") : "",
+  );
   const limitMb = useAppStore((state) => state.materializeLimitMb);
   useEffect(() => () => reading.get(index)?.abort(), [index, matches]);
   const values = useCallback(() => {
@@ -53,18 +57,18 @@ export function useResultActions(doc: DocumentModel, index: DocumentIndex) {
   }, [index, doc.source, doc.format, matches, limitMb]);
   const copy = useCallback(async () => {
     await navigator.clipboard.writeText(await values());
-    return "Results copied.";
-  }, [values]);
+    return first ? `First ${first} results copied.` : "Results copied.";
+  }, [values, first]);
   const open = useCallback(async () => {
     const text = await values();
     store.getState().openDocument({
-      name: resultsName(doc, ran),
+      name: resultsName(doc, ran, first),
       origin: "transform",
       source: new Blob([text], { type: "application/json" }),
       format: "json",
     });
     return "";
-  }, [values, store, doc, ran]);
+  }, [values, store, doc, ran, first]);
   return { copy, open };
 }
 

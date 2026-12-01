@@ -95,6 +95,7 @@ export function useOnlyMatches(
 ): Hidden | null {
   const on = useSearch(index, (state) => state.onlyMatches);
   const hits = useSearch(index, (state) => state.hits);
+  const running = useSearch(index, (state) => state.phase === "running");
   const [hidden, setHidden] = useState<Hidden | null>(null);
   useEffect(() => {
     // No hits: an empty tree would say nothing, so the whole tree shows.
@@ -103,6 +104,10 @@ export function useOnlyMatches(
       setHidden(null);
       return;
     }
+    // A text search streams its hits in batches. Filtering on each would
+    // resolve every hit so far again in the doc worker, ahead of the tree's
+    // own reads, so the filter waits for the search to end.
+    if (running) return;
     let live = true;
     trailsOf(index, hits).then(({ trails, hidden: counted }) => {
       if (!live) return;
@@ -113,15 +118,24 @@ export function useOnlyMatches(
     return () => {
       live = false;
     };
-  }, [on, hits, index, model]);
+  }, [on, hits, running, index, model]);
   return hidden;
 }
 
 const counted = (n: number, noun: string) =>
   `${n.toLocaleString("en-US")} ${noun}${n === 1 ? "" : "s"}`;
 
-/** "6 keys and 1 item hidden by “Only matches”", or "" when nothing is hidden. */
-export function hiddenText({ keys, items }: Hidden): string {
+/**
+ * "6 keys and 1 item hidden by “Only matches”", or "" when nothing is hidden.
+ * Capped hits leave matches uncollected, so the hidden rows are not all
+ * non-matches and are not counted as such.
+ */
+export function hiddenText(
+  { keys, items }: Hidden,
+  capped: number | null = null,
+): string {
+  if (capped !== null)
+    return `Only the first ${capped.toLocaleString("en-US")} matches are shown; rows hidden by “Only matches” may hold more.`;
   const parts = [
     ...(keys > 0 ? [counted(keys, "key")] : []),
     ...(items > 0 ? [counted(items, "item")] : []),

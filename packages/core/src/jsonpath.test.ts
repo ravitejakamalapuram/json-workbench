@@ -362,6 +362,54 @@ describe("JSONPath: functions (2.4)", () => {
     expect(paths(doc, "$[?match(@.s, '[^x]b[$]')]")).toEqual(["$[1]"]);
   });
 
+  it("keeps match() and search() patterns apart in one query", () => {
+    const doc = parseJsonValue(`["ab","x^aby"]`);
+    expect(paths(doc, "$[?match(@,'ab') || search(@,'^ab')]")).toEqual([
+      "$[0]",
+      "$[1]",
+    ]);
+    expect(paths(doc, "$[?search(@,'^ab') || match(@,'ab')]")).toEqual([
+      "$[0]",
+      "$[1]",
+    ]);
+  });
+
+  it("treats a pattern that is not I-Regexp as false (RFC 9535, 2.4.6)", () => {
+    const doc = parseJsonValue(`["ab","abc","xaby","a\\nb","1","a b","[","a"]`);
+    for (const query of [
+      "$[?match(@,'\\\\d')]",
+      "$[?search(@,'a(?=b)')]",
+      "$[?search(@,'\\\\bab\\\\b')]",
+      "$[?match(@,'\\\\w+')]",
+      "$[?match(@,'(?:ab)')]",
+      "$[?match(@,'a.+?')]",
+      "$[?match(@,'(a)b|x\\\\1')]",
+      "$[?match(@,'\\\\u0061b')]",
+      "$[?match(@,'a\\\\sb')]",
+      "$[?match(@,'[[a]')]",
+      "$[?match(@,'a{2')]",
+      "$[?match(@,'ab)')]",
+    ]) {
+      expect(paths(doc, query), query).toEqual([]);
+    }
+  });
+
+  it("accepts the whole I-Regexp grammar", () => {
+    const doc = parseJsonValue(`["ab","aab","A-1","x|y","é","{}"]`);
+    expect(paths(doc, "$[?match(@,'a{1,2}b')]")).toEqual(["$[0]", "$[1]"]);
+    expect(paths(doc, "$[?match(@,'(a)+b')]")).toEqual(["$[0]", "$[1]"]);
+    expect(paths(doc, "$[?match(@,'\\\\p{Lu}-\\\\P{L}')]")).toEqual(["$[2]"]);
+    expect(paths(doc, "$[?match(@,'[A-Z][-][0-9]')]")).toEqual(["$[2]"]);
+    expect(paths(doc, "$[?match(@,'x\\\\|y')]")).toEqual(["$[3]"]);
+    expect(paths(doc, "$[?match(@,'\\\\p{Ll}')]")).toEqual(["$[4]"]);
+    expect(paths(doc, "$[?match(@,'\\\\{\\\\}')]")).toEqual(["$[5]"]);
+    expect(paths(doc, "$[?match(@,'[^a-z]+')]")).toEqual([
+      "$[2]",
+      "$[4]",
+      "$[5]",
+    ]);
+  });
+
   it("accepts I-Regexp escapes that a JS 'u' pattern rejects", () => {
     const doc = parseJsonValue(`[{"s":"a-b"}]`);
     expect(paths(doc, "$[?match(@.s, 'a\\\\-b')]")).toEqual(["$[0]"]);
@@ -400,7 +448,9 @@ describe("JSONPath: syntax errors", () => {
     expect(column("$.a[0")).toBe(6);
     expect(column("$[")).toBe(3);
     expect(column("$[?@.a == 1")).toBe(12);
-    expect(error("$[?@.a = 1]")).toBe("Unexpected '=' at column 8.");
+    expect(error("$[?@.a = 1]")).toBe(
+      "Unexpected '=' at column 8. Compare with ==.",
+    );
     expect(error("$.a b")).toBe("Unexpected 'b' at column 5.");
     expect(column("$['a]")).toBe(6);
     expect(column("$[?(@.a == 1]")).toBe(13);
@@ -527,5 +577,68 @@ describe("JSONPath: limits", () => {
     expect(
       queryJsonPath(big, parsed.ast).matches.map((m) => m.pointer),
     ).toEqual([[1498], [1499]]);
+  });
+});
+
+// Syntax that other JSONPath dialects accept: the message names the RFC 9535
+// way to write it, which the reference panel shows too.
+describe("JSONPath: other dialects' syntax", () => {
+  it("names the RFC way for a script expression", () => {
+    expect(error("$.items[(@.length-1)]")).toBe(
+      "Expected a selector at column 9. Script expressions (...) are not JSONPath: write [-1] for the last item, or a filter [?...].",
+    );
+  });
+
+  it("names match() and search() for a regex literal", () => {
+    expect(error("$.items[?@.name =~ /^a/]")).toBe(
+      "Unexpected '=' at column 17. Regex literals (=~) are not JSONPath: use match() for the whole string or search() for any part, e.g. search(@.name, 'a').",
+    );
+  });
+
+  it("names brackets for a hyphenated name, not arithmetic", () => {
+    expect(error("$.content-type")).toBe(
+      "Unexpected '-' at column 10. A name with a hyphen needs brackets: ['content-type'].",
+    );
+    expect(error("$.x[?@.first-name == 'A']")).toContain(
+      "A name with a hyphen needs brackets: ['first-name'].",
+    );
+  });
+
+  it("names brackets for a name that starts with a digit", () => {
+    expect(error("$.items.0")).toBe(
+      "Expected a name after '.' at column 9. A name starting with a digit needs brackets: [0] for an index, ['0'] for a name.",
+    );
+  });
+
+  it("names && and || for the words and, or", () => {
+    expect(error("$.items[?@.price > 1 and @.price < 3]")).toContain(
+      "The words and, or are not JSONPath: write && and ||.",
+    );
+    expect(error("$.items[?@.a == 1 or @.b]")).toContain("write && and ||");
+  });
+
+  it("says methods such as .length() are not JSONPath", () => {
+    expect(error("$.items.length()")).toBe(
+      "Unexpected '(' at column 15. Methods such as .length() and .sum() are not JSONPath: a query selects values; use length() inside a filter.",
+    );
+  });
+
+  it("names >= and <= for => and =<, and == for ===", () => {
+    expect(error("$.items[?@.price => 3]")).toContain("Write >= or <=.");
+    expect(error("$.items[?@.price =< 3]")).toContain("Write >= or <=.");
+    expect(error("$.items[?@.name === 'bread']")).toContain(
+      "Write == (JSONPath has no ===).",
+    );
+  });
+
+  it("says arithmetic is not JSONPath", () => {
+    expect(error("$.items[?@.price-1 > 1]")).toBe(
+      "Unexpected '-' at column 17. Arithmetic (+ - * /) is not JSONPath: compare the value itself.",
+    );
+    expect(error("$.items[?@.price * 2 > 1]")).toContain("Arithmetic");
+  });
+
+  it("gives no hint to a negative index or slice", () => {
+    expect(error("$[-x]")).toBe("Expected a selector at column 3.");
   });
 });

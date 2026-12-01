@@ -244,6 +244,29 @@ button.badge {
   padding: var(--space-4);
 }
 
+/* A side sheet: the whole height at the right edge, the full width of a side
+   panel. Its body scrolls under a fixed header. */
+.overlay-sheet {
+  place-items: stretch end;
+  padding: 0;
+}
+
+.dialog-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: none;
+  overflow: hidden;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+}
+
+.dialog-sheet .dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
 /* -------------------------------------------------------- VirtualList */
 
 .vlist {

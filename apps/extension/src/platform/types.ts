@@ -455,6 +455,8 @@ export interface Action {
   readonly label: string;
   /** Canonical form: modifiers in the order Mod, Alt, Shift, then the key ("Mod+Shift+F", "Alt+1", "Mod+.", "?"). Mod is Cmd on macOS, Ctrl elsewhere. */
   readonly shortcut?: string;
+  /** An Alt shortcut that, on macOS in a text field, gives way to the character Option types there. */
+  readonly yieldsToMacOption?: true;
   readonly placement: readonly Placement[];
   /** The toolbar's one filled button (Export). */
   readonly primary?: true;

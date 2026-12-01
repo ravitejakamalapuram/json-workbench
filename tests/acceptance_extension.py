@@ -91,7 +91,7 @@ def journey(page: Page, files: dict[str, Path], steps: Steps) -> None:
         expect(row(page, "/items/1/name")).to_be_visible()
 
     def jsonpath() -> None:
-        page.get_by_role("button", name="JSONPath").click()
+        page.get_by_role("button", name="JSONPath", exact=True).click()
         search = page.get_by_test_id("tree-search")
         search.fill("$.id")
         expect(page.get_by_test_id("tree-search-count")).to_have_text("1 of 1")
@@ -116,7 +116,7 @@ def journey(page: Page, files: dict[str, Path], steps: Steps) -> None:
             results.element_handle(),
         )
         assert not wider, f"results wider than the details column: {wider}"
-        page.get_by_role("button", name="JSONPath").click()
+        page.get_by_role("button", name="JSONPath", exact=True).click()
         search.fill("")
 
     def fix_malformed() -> None:

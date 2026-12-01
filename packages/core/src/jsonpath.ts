@@ -8,6 +8,7 @@ import {
   type JsonPathQuery,
   type JsonPathSelector,
 } from "./jsonpath-parse";
+import { iRegexpSource } from "./iregexp";
 import type { JsonPathSegment } from "./paths";
 import type { JsonNumber, JsonObject, JsonValue } from "./types";
 
@@ -209,38 +210,17 @@ function evaluator(root: JsonValue) {
     return nodes.length === 1 ? (nodes[0] as Node).value : NOTHING;
   }
 
-  /**
-   * I-Regexp (RFC 9485) as a JS RegExp. Outside a class, '.' excludes only \n
-   * and \r, '^' and '$' are plain characters (JS reads them as anchors), and
-   * '\-' becomes '-' (valid I-Regexp, but a 'u' pattern rejects it there).
-   */
+  /** An I-Regexp (RFC 9485) as a JS RegExp, or null when it is not one. */
   function regexp(pattern: string, anchored: boolean): RegExp | null {
-    const key = `${anchored ? "^" : ""}${pattern}`;
+    // The mode is part of the key: '^' is a plain character in I-Regexp, so
+    // match('ab') and search('^ab') must not share an entry.
+    const key = `${anchored ? "m" : "s"}:${pattern}`;
     if (regexps.has(key)) return regexps.get(key) ?? null;
-    let source = "";
-    let inClass = false;
-    for (let i = 0; i < pattern.length; i += 1) {
-      const c = pattern[i] as string;
-      if (c === "\\") {
-        const next = pattern[i + 1] ?? "";
-        source += !inClass && next === "-" ? "-" : c + next;
-        i += 1;
-        continue;
-      }
-      if (inClass) inClass = c !== "]";
-      else if (c === "[") inClass = true;
-      else if (c === ".") {
-        source += "[^\\n\\r]";
-        continue;
-      } else if (c === "^" || c === "$") {
-        source += `\\${c}`;
-        continue;
-      }
-      source += c;
-    }
+    const source = iRegexpSource(pattern);
     let compiled: RegExp | null = null;
     try {
-      compiled = new RegExp(anchored ? `^(?:${source})$` : source, "u");
+      if (source !== null)
+        compiled = new RegExp(anchored ? `^(?:${source})$` : source, "u");
     } catch {
       compiled = null; // RFC 9535, 2.4.6: an invalid pattern makes the result false
     }

@@ -607,15 +607,25 @@ export class RangeIndex implements DocumentIndex {
     pointers: readonly Pointer[],
   ): Promise<readonly (ByteRange | null)[]> {
     const ranges: (ByteRange | null)[] = [];
-    for (const pointer of pointers) {
-      const item = (await this.#resolve(pointer))?.item;
-      ranges.push(
-        item && item.end >= 0
-          ? { byteStart: item.start, byteEnd: item.end }
-          : null,
-      );
-    }
+    for (const pointer of pointers) ranges.push(await this.#offset(pointer));
     return ranges;
+  }
+
+  /**
+   * A JSONPath query reads the whole Blob itself and can end before this
+   * pass: a value past the frontier, or one not closed yet, is waited for as
+   * pointerAt waits, and is null only once the pass has ended without it.
+   */
+  async #offset(pointer: Pointer): Promise<ByteRange | null> {
+    for (;;) {
+      const ended = this.#ended;
+      const seen = this.#frontier;
+      const item = (await this.#resolve(pointer))?.item;
+      if (item && item.end >= 0)
+        return { byteStart: item.start, byteEnd: item.end };
+      if (ended) return null;
+      await this.#advanced(seen);
+    }
   }
 
   lineAt(byteOffset: number): Promise<number> {

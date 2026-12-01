@@ -74,8 +74,8 @@ export const JSONPATH_FUNCTIONS: Readonly<
 export class JsonPathSyntaxError extends Error {
   /** 1-based, in UTF-16 code units of the query text. */
   readonly column: number;
-  constructor(problem: string, offset: number) {
-    super(`${problem} at column ${offset + 1}.`);
+  constructor(problem: string, offset: number, hint = "") {
+    super(`${problem} at column ${offset + 1}.${hint && ` ${hint}`}`);
     this.name = "JsonPathSyntaxError";
     this.column = offset + 1;
   }
@@ -116,11 +116,49 @@ const isNameStart = (cp: number) =>
   (cp >= 0x80 && cp <= 0xd7ff) ||
   cp >= 0xe000;
 
+/**
+ * Syntax other JSONPath dialects accept, named with the RFC 9535 way to write
+ * it: people bring queries from those dialects, and "Unexpected '='" alone
+ * does not tell them what to write instead. Only called once parsing failed.
+ */
+function dialectHint(text: string, offset: number): string {
+  const head = text.slice(0, offset);
+  const rest = text.slice(offset);
+  const before = head.trimEnd().at(-1) ?? "";
+  // The shorthand name the failing character directly follows, as in $.content-type.
+  const name = /\.([A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)$/.exec(head)?.[1];
+  if (rest.startsWith("=~"))
+    return "Regex literals (=~) are not JSONPath: use match() for the whole string or search() for any part, e.g. search(@.name, 'a').";
+  if (rest.startsWith("=>") || rest.startsWith("=<")) return "Write >= or <=.";
+  if (rest.startsWith("=") && head.endsWith("=="))
+    return "Write == (JSONPath has no ===).";
+  if (rest.startsWith("=") && !rest.startsWith("==")) return "Compare with ==.";
+  if (rest.startsWith("(") && before === "[")
+    return "Script expressions (...) are not JSONPath: write [-1] for the last item, or a filter [?...].";
+  if (rest.startsWith("(") && name !== undefined)
+    return "Methods such as .length() and .sum() are not JSONPath: a query selects values; use length() inside a filter.";
+  if (/^(?:and|or)(?![\w])/.test(rest))
+    return "The words and, or are not JSONPath: write && and ||.";
+  if (before === "." && isDigit(rest[0]))
+    return "A name starting with a digit needs brackets: [0] for an index, ['0'] for a name.";
+  // A hyphen joining two name characters is part of the name, not a minus.
+  if (
+    rest.startsWith("-") &&
+    name !== undefined &&
+    /^-[A-Za-z_\u0080-\uffff]/.test(rest)
+  )
+    return `A name with a hyphen needs brackets: ['${name}${/^[-\w\u0080-\uffff]+/.exec(rest)?.[0] ?? ""}'].`;
+  // After a value (a name, a number, a closing bracket), not a negative index.
+  if ("+-*/".includes(rest[0] ?? "x") && /[\w)\]'"]/.test(before))
+    return "Arithmetic (+ - * /) is not JSONPath: compare the value itself.";
+  return "";
+}
+
 /** Parse a whole query; throws JsonPathSyntaxError. */
 export function parseJsonPathQuery(text: string): JsonPathQuery {
   let at = 0;
   const fail = (problem: string, offset = at): never => {
-    throw new JsonPathSyntaxError(problem, offset);
+    throw new JsonPathSyntaxError(problem, offset, dialectHint(text, offset));
   };
   const charAt = (offset: number) => {
     const cp = text.codePointAt(offset);

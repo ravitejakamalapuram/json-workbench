@@ -64,6 +64,10 @@ export type SearchState = {
   readonly ran: string | null;
   /** The examples under an empty JSONPath box are showing. */
   readonly examples: boolean;
+  /** The JSONPath reference panel is open; only ever on request. */
+  readonly reference: boolean;
+  /** The reference's filter text, kept across a Try so the next one starts where this one was. */
+  readonly referenceFilter: string;
 };
 
 const IDLE: SearchState = {
@@ -86,6 +90,8 @@ const IDLE: SearchState = {
   tooLarge: null,
   ran: null,
   examples: false,
+  reference: false,
+  referenceFilter: "",
 };
 
 /** What a document keeps of its search while its tab is in the back. */
@@ -153,6 +159,27 @@ export function toggleJsonPath(owner: DocumentIndex) {
   patchSearch(owner, {
     jsonPath: !jsonPath,
     examples: !jsonPath && !query.text,
+  });
+}
+
+/** Opens the JSONPath reference; the examples it would cover go. */
+export function openReference(owner: DocumentIndex) {
+  patchSearch(owner, { reference: true, examples: false });
+}
+
+export function closeReference(owner: DocumentIndex) {
+  patchSearch(owner, { reference: false });
+}
+
+/** A reference entry's Try: the query in the box with $ on, run on this document. */
+export function tryQuery(owner: DocumentIndex, text: string) {
+  patchSearch(owner, {
+    reference: false,
+    jsonPath: true,
+    examples: false,
+    open: true,
+    wantsFocus: true,
+    query: { ...read(owner).query, text },
   });
 }
 
