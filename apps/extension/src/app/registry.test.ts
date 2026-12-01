@@ -131,7 +131,12 @@ describe("registryProblems", () => {
             shortcut: "Alt+ArrowDown",
             placement: [],
           },
-          { id: "raw.wrap", label: "Wrap", shortcut: "Alt+ArrowDown", placement: [] },
+          {
+            id: "raw.wrap",
+            label: "Wrap",
+            shortcut: "Alt+ArrowDown",
+            placement: [],
+          },
         ],
       }),
     ).toEqual([
