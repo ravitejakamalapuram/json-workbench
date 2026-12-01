@@ -14,6 +14,7 @@ import { bannerOf, QUERY_BANNER_ID } from "../../features/query/QueryBanner";
 import type { DocumentIndex, SearchQuery } from "../../platform/types";
 import { countLabel, Reason, Skipped } from "./search-count";
 import {
+  openReference,
   patchSearch,
   setQuery,
   stepMatch,
@@ -153,6 +154,19 @@ export function SearchBar({ index, layout }: SearchBarProps) {
       >
         $
       </button>
+      {/* Only with $ on, where the scope menu it replaces leaves the room. */}
+      {jsonPath && (
+        <button
+          type="button"
+          className="tree-search-option"
+          aria-label="JSONPath reference"
+          title="JSONPath reference"
+          aria-haspopup="dialog"
+          onClick={() => openReference(index)}
+        >
+          ?
+        </button>
+      )}
       {/* A JSONPath says itself whether it means keys or values. */}
       {!jsonPath && (
         <select

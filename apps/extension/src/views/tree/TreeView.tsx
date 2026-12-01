@@ -26,6 +26,7 @@ import type {
   ViewProps,
 } from "../../platform/types";
 import { useAppStoreApi } from "../../store";
+import { ReferenceHost } from "../../features/query/ReferenceHost";
 import { SearchBar, useInlineSearch } from "./SearchBar";
 import { useSearch, useSearchRunner } from "./search";
 import { createTreeModel, ignoreAbort, type Row } from "./tree-model";
@@ -265,6 +266,7 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
       </div>
       {hiddenNote && <p className="tree-hidden">{hiddenNote}</p>}
       {sidePanel && <QueryResultsStrip doc={doc} index={index} />}
+      <ReferenceHost index={index} />
     </div>
   );
 }

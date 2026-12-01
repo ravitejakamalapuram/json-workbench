@@ -14,13 +14,17 @@ const KB = 1024;
 // sum of everything index.html loads before first paint. Each is the measured
 // size of the first release plus 10%, rounded up (see --ratchet).
 export const LIMITS = {
-  entry: 103,
+  // 103 until the JSONPath reference: its openers (the "?" button, the
+  // examples' link, the palette action) cost 0.4 KB here; the panel and its
+  // content load apart as features-query.
+  entry: 104,
   chunks: {
     app: 2,
     "app-export": 2,
     "app-settings": 2,
     background: 1,
     "features-jwt": 4,
+    "features-query": 4,
     "features-yaml": 2,
     shared: 1,
     "views-raw": 123,

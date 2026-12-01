@@ -14,6 +14,8 @@ type ModalProps = {
   readonly title: string;
   readonly onClose: () => void;
   readonly children: ReactNode;
+  /** "sheet": full height at the right edge, for reading beside the page. */
+  readonly variant?: "sheet";
 };
 
 /**
@@ -22,7 +24,7 @@ type ModalProps = {
  * screen reader reaches the page behind; Tab also wraps inside the dialog.
  * Escape and Close call onClose, and focus returns to the opener.
  */
-export function Modal({ title, onClose, children }: ModalProps) {
+export function Modal({ title, onClose, children, variant }: ModalProps) {
   const overlay = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -69,12 +71,16 @@ export function Modal({ title, onClose, children }: ModalProps) {
   }
 
   return createPortal(
-    <div ref={overlay} className="overlay" onKeyDown={onKeyDown}>
+    <div
+      ref={overlay}
+      className={variant ? `overlay overlay-${variant}` : "overlay"}
+      onKeyDown={onKeyDown}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="dialog"
+        className={variant ? `dialog dialog-${variant}` : "dialog"}
       >
         <div className="dialog-header">
           <h2 id={titleId} className="dialog-title">

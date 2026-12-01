@@ -3,7 +3,12 @@
 // fills the example in, Escape closes the list.
 import { useEffect, useState, type KeyboardEvent } from "react";
 import type { DocumentIndex } from "../../platform/types";
-import { patchSearch, setQuery, useSearch } from "../../views/tree/search";
+import {
+  openReference,
+  patchSearch,
+  setQuery,
+  useSearch,
+} from "../../views/tree/search";
 import { ignoreAbort } from "../../views/tree/tree-model";
 import { examplesFor, type Example } from "./examples";
 
@@ -15,6 +20,8 @@ export type ExamplePicker = {
   readonly examples: readonly Example[];
   readonly active: number;
   choose(at: number): void;
+  /** The footer's "JSONPath syntax" link. */
+  reference(): void;
   /** Handles a key of the input while the list shows; true when it did. */
   onKey(event: KeyboardEvent): boolean;
 };
@@ -54,7 +61,8 @@ export function useExamplePicker(index: DocumentIndex): ExamplePicker {
     else return false;
     return true;
   };
-  return { shown, examples, active, choose, onKey };
+  const reference = () => openReference(index);
+  return { shown, examples, active, choose, reference, onKey };
 }
 
 export function ExampleList({ picker }: { readonly picker: ExamplePicker }) {
@@ -79,9 +87,21 @@ export function ExampleList({ picker }: { readonly picker: ExamplePicker }) {
           </li>
         ))}
       </ul>
-      <p className="query-examples-keys muted" aria-hidden="true">
-        ↑↓ pick · Enter run · Esc close
-      </p>
+      <div className="query-examples-footer">
+        <p className="query-examples-keys muted" aria-hidden="true">
+          ↑↓ pick · Enter run · Esc close
+        </p>
+        <button
+          type="button"
+          className="query-banner-link"
+          aria-haspopup="dialog"
+          // The input keeps focus, so closing the reference returns it there.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={picker.reference}
+        >
+          JSONPath syntax
+        </button>
+      </div>
     </div>
   );
 }

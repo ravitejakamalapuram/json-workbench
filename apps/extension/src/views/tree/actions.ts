@@ -13,6 +13,7 @@ export const TREE_ACTIONS = {
   jsonPath: "tree.jsonPath",
   onlyMatches: "tree.onlyMatches",
   copyResults: "tree.copyResults",
+  jsonPathReference: "tree.jsonPathReference",
 } as const;
 
 export const treeActions: readonly Action[] = [
@@ -76,5 +77,12 @@ export const treeActions: readonly Action[] = [
     yieldsToMacOption: true,
     placement: ["palette"],
     when: hasResults,
+  },
+  // No shortcut: "?" and F1 type or are taken in a text field, and every
+  // free Alt letter types a character in a macOS one.
+  {
+    id: TREE_ACTIONS.jsonPathReference,
+    label: "JSONPath reference",
+    placement: ["palette"],
   },
 ];
