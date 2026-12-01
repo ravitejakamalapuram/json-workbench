@@ -49,6 +49,8 @@ export function createSettingsSlice(): SliceCreator<SettingsSlice> {
       // would write it straight back on the next save.
       set(DEFAULTS);
       get().resetTransform();
+      // The compare session holds both documents' values in its worker.
+      get().resetCompare();
       await clearStored();
     },
   });
