@@ -9,7 +9,8 @@
   ],
   "tree": [
     "apps/extension/src/features/embedded/",
-    "apps/extension/src/features/query/"
+    "apps/extension/src/features/query/",
+    "packages/core/src/jsonpath"
   ],
   "insights": ["apps/extension/src/features/insights/"],
   "raw": [],

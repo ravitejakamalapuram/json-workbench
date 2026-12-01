@@ -8,7 +8,7 @@ Core parser, profiler, path utilities, pipeline validation, operations, serializ
 
 ### Integration
 
-Worker protocol, parser-to-profiler flow, pipeline execution (core, CLI and VS Code), cancellation, result handling and export. Extension views and the shell are tested as components (Testing Library under happy-dom, `// @vitest-environment happy-dom`) over the real doc engine and a fake worker (`apps/extension/src/testing/render.tsx`). A component that starts a feature worker mocks the module that spawns it and serves the real handlers through `testing/fake-worker.ts`; the JSONPath tests (`apps/extension/src/features/query/`) do this for the query worker, and `run.test.ts` checks the too-large refusal (no worker started) and that cancelling ends the worker.
+Worker protocol, parser-to-profiler flow, pipeline execution (core, CLI and VS Code), cancellation, result handling and export. Extension views and the shell are tested as components (Testing Library under happy-dom, `// @vitest-environment happy-dom`) over the real doc engine and a fake worker (`apps/extension/src/testing/render.tsx`). A component that starts a feature worker mocks the module that spawns it and serves the real handlers through `testing/fake-worker.ts`; the JSONPath tests (`apps/extension/src/features/query/`) do this for the query worker, `run.test.ts` checks that cancelling a query or a Copy results read ends its worker, that hits keep their match pointer (a JSONL root is not its first record) and come in text order, and `states.test.tsx` checks the too-large banner before any worker starts and the worker's own value-count reason.
 
 ### E2E
 
