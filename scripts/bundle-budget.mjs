@@ -12,22 +12,29 @@ const KB = 1024;
 // `chunkOwner`, the file name without its hash); a chunk not listed gets the
 // fallback, so a new chunk is a deliberate decision. `entry` applies to the
 // sum of everything index.html loads before first paint. Each is the measured
-// size of the first release plus 10%, rounded up (see --ratchet).
+// size of the first release plus 10%, rounded up (see --ratchet). Compare
+// raised the entry by its registered actions and the slice's run (103.7 KB
+// measured); its mode and worker are lazy chunks.
 export const LIMITS = {
   // 103 until the JSONPath reference: its openers (the "?" button, the
   // examples' link, the palette action) cost 0.4 KB here; the panel and its
-  // content load apart as features-query.
-  entry: 104,
+  // content load apart as features-query. With Compare merged in, the entry
+  // measured 104.7 KB.
+  entry: 105,
   chunks: {
     app: 2,
     "app-export": 2,
     "app-settings": 2,
     background: 1,
+    // 9 until the review fixes (typed card labels, focus on a stand-in tab
+    // stop, the selected-values note): 9.04 KB measured.
+    "features-compare": 10,
     "features-jwt": 4,
     "features-query": 4,
     "features-yaml": 2,
     shared: 1,
     "views-raw": 123,
+    "worker-compare": 19,
     "worker-doc": 17,
     "worker-export": 10,
     "worker-features-yaml": 35,

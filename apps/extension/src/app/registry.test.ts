@@ -12,13 +12,37 @@ const NAMESPACES: Readonly<Record<string, RegExp>> = {
   tree: /^(?:Mod\+F|Mod\+Shift\+E|Alt\+Arrow(?:Up|Down|Left|Right)|Alt\+[JO]|Alt\+Shift\+C)$/,
   raw: /^(?:Mod\+Shift\+F|Mod\+\.|Mod\+G)$/,
   table: /^Alt\+C$/,
-  compare: /^Mod\+Enter$/,
+  compare: /^(?:Mod\+Enter|Alt\+Arrow(?:Up|Down)|Alt\+O)$/,
   transform: /^Mod\+Shift\+Enter$/,
 };
 
 /** Modifiers in the order Mod, Alt, Shift, then one key; Shift never precedes punctuation. */
 const CANONICAL =
   /^(?:Mod\+)?(?:Alt\+)?(?:(?:Shift\+)?(?:[A-Z0-9]|Enter|Escape|Tab|Arrow(?:Up|Down|Left|Right)|F(?:[1-9]|1[0-2]))|[^\sA-Za-z0-9+])$/;
+
+/**
+ * Shortcuts two items may share: the tree's next and previous match and Only
+ * matches are Compare's next and previous change and Only changes, by design
+ * (docs/design/compare.md, section 8). None of these actions has a `run`; each
+ * is bound by its mounted component, and the workspace mounts either the tree
+ * or a mode, never both, so only one is ever available.
+ */
+const SHARED: Readonly<Record<string, readonly [string, string]>> = {
+  "Alt+ArrowDown": ["tree", "compare"],
+  "Alt+ArrowUp": ["tree", "compare"],
+  "Alt+O": ["tree", "compare"],
+};
+
+const shared = (shortcut: string, a: string, b: string) => {
+  const pair = SHARED[shortcut];
+  const owner = (id: string) => id.slice(0, id.indexOf("."));
+  return (
+    pair !== undefined &&
+    owner(a) !== owner(b) &&
+    pair.includes(owner(a)) &&
+    pair.includes(owner(b))
+  );
+};
 
 function duplicates(ids: readonly string[]): string[] {
   return [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
@@ -35,18 +59,27 @@ export function registryProblems(r: Registry): string[] {
       (id) => `duplicate action ${id}`,
     ),
   ];
-  const owners = new Map<string, string>();
-  for (const { id, shortcut } of r.actions) {
+  const owners = new Map<string, string[]>();
+  for (const { id, shortcut, run } of r.actions) {
     if (!shortcut) continue;
     const owner = id.slice(0, id.indexOf("."));
     if (!CANONICAL.test(shortcut))
       problems.push(`${id}: "${shortcut}" is not in canonical form`);
     else if (!NAMESPACES[owner]?.test(shortcut))
       problems.push(`${id}: "${shortcut}" is outside the ${owner} namespace`);
-    const taken = owners.get(shortcut);
+    // Every earlier action on the key, not only the last (tree, compare, tree).
+    const earlier = owners.get(shortcut) ?? [];
+    const taken = earlier
+      .filter(
+        (other) =>
+          !shared(shortcut, other, id) ||
+          run ||
+          r.actions.find((a) => a.id === other)?.run,
+      )
+      .pop();
     if (taken)
       problems.push(`${id}: "${shortcut}" is already used by ${taken}`);
-    owners.set(shortcut, id);
+    owners.set(shortcut, [...earlier, id]);
   }
   return problems;
 }
@@ -88,6 +121,49 @@ describe("registryProblems", () => {
             placement: [],
             run,
           },
+          {
+            id: "tree.next",
+            label: "Next",
+            shortcut: "Alt+ArrowDown",
+            placement: [],
+          },
+          {
+            id: "compare.next",
+            label: "Next",
+            shortcut: "Alt+ArrowDown",
+            placement: [],
+          },
+          {
+            id: "compare.again",
+            label: "Again",
+            shortcut: "Alt+ArrowDown",
+            placement: [],
+          },
+          {
+            id: "raw.wrap",
+            label: "Wrap",
+            shortcut: "Alt+ArrowDown",
+            placement: [],
+          },
+          // Owners alternate, so each adjacent pair is allowed; the two tree ones are not.
+          {
+            id: "tree.first",
+            label: "First",
+            shortcut: "Alt+ArrowUp",
+            placement: [],
+          },
+          {
+            id: "compare.up",
+            label: "Up",
+            shortcut: "Alt+ArrowUp",
+            placement: [],
+          },
+          {
+            id: "tree.second",
+            label: "Second",
+            shortcut: "Alt+ArrowUp",
+            placement: [],
+          },
         ],
       }),
     ).toEqual([
@@ -96,6 +172,10 @@ describe("registryProblems", () => {
       'raw.fix: "Mod+Shift+F" is already used by raw.format',
       'jwt.decode: "Mod+J" is outside the jwt namespace',
       'tree.find: "Shift+Mod+F" is not in canonical form',
+      'compare.again: "Alt+ArrowDown" is already used by compare.next',
+      'raw.wrap: "Alt+ArrowDown" is outside the raw namespace',
+      'raw.wrap: "Alt+ArrowDown" is already used by compare.again',
+      'tree.second: "Alt+ArrowUp" is already used by tree.first',
     ]);
   });
 });
@@ -106,11 +186,29 @@ describe("registry", () => {
   });
 
   it("lists modes, views and details sections in display order", () => {
-    expect(registry.modes.map((m) => m.id)).toEqual(["jwt"]);
+    expect(registry.modes.map((m) => m.id)).toEqual(["compare", "jwt"]);
     expect(registry.views.map((v) => v.id)).toEqual(["tree", "raw"]);
     expect(registry.details.map((d) => d.id)).toEqual([
       "query-results",
       "raw-problem",
+    ]);
+  });
+
+  it("offers Compare with… in the palette and the View toolbar", () => {
+    const open = registry.actions.find((a) => a.id === "compare.open");
+    expect(open?.placement).toEqual(["palette", "toolbar"]);
+  });
+
+  it("shares exactly the three tree and compare keys, all bound by their components", () => {
+    const sharedKeys = registry.actions
+      .filter(
+        (a) => a.id.startsWith("compare.") && a.shortcut?.startsWith("Alt+"),
+      )
+      .map((a) => [a.id, a.shortcut, a.run]);
+    expect(sharedKeys).toEqual([
+      ["compare.nextChange", "Alt+ArrowDown", undefined],
+      ["compare.previousChange", "Alt+ArrowUp", undefined],
+      ["compare.onlyChanges", "Alt+O", undefined],
     ]);
   });
 
@@ -120,7 +218,8 @@ describe("registry", () => {
       .map((a) => [a.id, a.shortcut]);
     expect(modeKeys).toEqual([
       ["app.mode.view", "Alt+1"],
-      ["app.mode.jwt", "Alt+2"],
+      ["app.mode.compare", "Alt+2"],
+      ["app.mode.jwt", "Alt+3"],
     ]);
   });
 

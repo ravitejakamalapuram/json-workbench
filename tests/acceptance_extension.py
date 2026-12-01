@@ -1,5 +1,6 @@
 """The first release's user journey, against the built extension: open a file,
-browse the tree, fix a broken file in Raw, export, and fit the narrow side panel.
+browse the tree, fix a broken file in Raw, export, compare two documents and
+fit the narrow side panel.
 
 Each step prints PASS or FAIL and the run continues, so one broken item does
 not hide the others; the exit code is non-zero if any step failed. Steps use
@@ -11,6 +12,7 @@ the data-testid hooks listed per item in TARGET.md section 4. Not a CI gate
 
 from __future__ import annotations
 
+import json
 import re
 import tempfile
 from pathlib import Path
@@ -55,6 +57,16 @@ def show_document(page: Page, name: str) -> None:
     page.get_by_role("navigation", name="Documents").get_by_role(
         "button", name=name, exact=True
     ).click()
+
+
+def run_command(page: Page, name: str) -> None:
+    """Runs a command from the palette with the keyboard alone."""
+    page.keyboard.press("ControlOrMeta+k")
+    page.keyboard.type(name)
+    expect(
+        page.get_by_role("listbox", name="Commands").get_by_role("option").first
+    ).to_contain_text(name)
+    page.keyboard.press("Enter")
 
 
 def row(page: Page, pointer: str):
@@ -150,6 +162,49 @@ def journey(page: Page, files: dict[str, Path], steps: Steps) -> None:
         assert lines[0] == "id,name", lines
         assert lines[1:] == ["1,Ada", "2,Bruno", "3,Chen"], lines
 
+    def compare() -> None:
+        show_document(page, "numbers.json")
+        page.get_by_role("tab", name="Tree").click()
+        run_command(page, "Compare with")
+        # The right box has focus; the pasted side adds a first item and
+        # changes the big number by one, digit for digit.
+        right = FILES["numbers.json"].replace(BIG, BIG[:-1] + "6").replace(
+            '"items":[', '"items":[{"name":"Zoe","age":20},'
+        )
+        # Compare is a lazy chunk; a paste before it mounts opens a new tab.
+        expect(page.get_by_label("Right JSON")).to_be_focused()
+        page.evaluate("(text) => navigator.clipboard.writeText(text)", right)
+        page.keyboard.press("ControlOrMeta+v")
+        expect(page.get_by_test_id("compare-right")).to_contain_text("Valid")
+        page.keyboard.press("ControlOrMeta+Enter")
+        summary = page.get_by_test_id("compare-summary")
+        expect(summary.get_by_role("listitem")).to_have_text(
+            ["~ 1 changed", "+ 1 added", "− 0 removed"]
+        )
+        expect(summary).to_contain_text("Change 1 of 2")
+        page.keyboard.press("Alt+ArrowDown")
+        expect(summary).to_contain_text("Change 2 of 2")
+        # Cleared first: the clipboard still holds the pasted right side,
+        # which also contains the new number.
+        page.evaluate("navigator.clipboard.writeText('')")
+        run_command(page, "Copy as JSON Patch")
+        page.wait_for_function(
+            "() => navigator.clipboard.readText().then((text) => text.startsWith('['))"
+        )
+        # Numbers as text, so the big one is checked digit for digit.
+        patch = json.loads(
+            page.evaluate("navigator.clipboard.readText()"),
+            parse_int=str,
+            parse_float=str,
+        )
+        ops = sorted((operation["op"], operation["path"]) for operation in patch)
+        assert ops == [("add", "/items/0"), ("replace", "/id")], patch
+        values = {operation["path"]: operation["value"] for operation in patch}
+        assert values["/id"] == BIG[:-1] + "6", patch
+        assert values["/items/0"] == {"name": "Zoe", "age": "20"}, patch
+        page.keyboard.press("Escape")
+        expect(page.get_by_test_id("compare-right")).to_be_visible()
+
     def side_panel_width() -> None:
         show_document(page, "numbers.json")
         page.set_viewport_size({"width": 400, "height": 800})
@@ -178,6 +233,7 @@ def journey(page: Page, files: dict[str, Path], steps: Steps) -> None:
     steps.run('a malformed file says "Line N, column M" and Apply fix repairs it', fix_malformed)
     steps.run("Export saves JSON with every digit", export_json)
     steps.run("Export converts a list of records to CSV", export_csv)
+    steps.run("Compare shows one added item and the big number change, and copies the patch", compare)
     steps.run("the layout fits the 400 px side panel", side_panel_width)
     steps.run("the dark theme renders", dark_theme)
 

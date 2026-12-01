@@ -1,0 +1,242 @@
+// The inputs (c1, c4, c5): two boxes, Swap sides and Compare. Compare is
+// enabled when both sides are valid and fit the memory limit together, which
+// is checked from their sizes before any worker starts.
+import { useCallback, useEffect, useRef, type ChangeEvent } from "react";
+import { actionsFor, runAction } from "../../app/actions";
+import { useActionHandler } from "../../app/ui/action-handlers";
+import { useActionList } from "../../app/ui/actions-context";
+import { Button } from "../../app/ui/Button";
+import { Kbd } from "../../app/ui/Kbd";
+import { sizeText } from "../../platform/doc/size-text";
+import { OPEN_ACCEPT } from "../../platform/formats";
+import { MiB } from "../../platform/types";
+import { useAppStore, useAppStoreApi } from "../../store";
+import type { CompareSide } from "../../store/compare";
+import { COMPARE_ACTIONS } from "./action-ids";
+import { SideBox } from "./SideBox";
+import {
+  bytesText,
+  docOf,
+  sideBytes,
+  sideState,
+  type SideState,
+} from "./sides";
+import { useCheck } from "./use-check";
+
+const PHASES = {
+  left: "Loading left…",
+  right: "Loading right…",
+  diff: "Comparing…",
+} as const;
+
+function statusLine(
+  left: SideState,
+  right: SideState,
+  bytes: readonly [number, number],
+  tooLarge: boolean,
+): string {
+  if (tooLarge) return "Nothing loaded";
+  if (right.kind === "invalid") return "Right side is not valid JSON";
+  if (left.kind === "invalid") return "Left side is not valid JSON";
+  const size = (state: SideState, n: number) =>
+    state.kind === "empty" || state.kind === "missing"
+      ? "empty"
+      : bytesText(n, sizeText);
+  return `Left ${size(left, bytes[0])} · Right ${size(right, bytes[1])}`;
+}
+
+export function Inputs() {
+  const store = useAppStoreApi();
+  const actions = useActionList();
+  const left = useAppStore((s) => s.compareLeft);
+  const right = useAppStore((s) => s.compareRight);
+  const docs = useAppStore((s) => s.docs);
+  const activeDocId = useAppStore((s) => s.activeDocId);
+  const status = useAppStore((s) => s.compareStatus);
+  const limitMb = useAppStore((s) => s.materializeLimitMb);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+
+  // Left defaults to the open document when Compare opens with it empty, or
+  // when its document closes; it is kept by id, so opening a file for the
+  // right side does not move it. Not on every empty left: Swap sides with an
+  // empty right box would refill it and leave the same document on both sides.
+  const entered = useRef(false);
+  useEffect(() => {
+    const first = !entered.current;
+    entered.current = true;
+    const closed = left.kind === "doc" && !docOf(left, docs);
+    const empty = left.kind === "text" && left.text === "";
+    if (!activeDocId || !(closed || (first && empty))) return;
+    store
+      .getState()
+      .setCompareSide("left", { kind: "doc", docId: activeDocId, pointer: "" });
+  }, [store, left, docs, activeDocId]);
+
+  const bytes = [sideBytes(left, docs), sideBytes(right, docs)] as const;
+  const tooLarge = bytes[0] + bytes[1] > limitMb * MiB;
+  // Above the limit nothing is validated: null also aborts a pending check.
+  const checked = (side: CompareSide) =>
+    side.kind === "text" && !tooLarge ? side.text : null;
+  const leftState = sideState(left, docs, useCheck(checked(left)));
+  const rightState = sideState(right, docs, useCheck(checked(right)));
+  const running = status.kind === "running";
+  const canRun =
+    leftState.kind === "valid" &&
+    rightState.kind === "valid" &&
+    !tooLarge &&
+    !running;
+
+  const run = useCallback(() => {
+    if (canRun) void store.getState().runCompare();
+  }, [store, canRun]);
+  useActionHandler(COMPARE_ACTIONS.run, run);
+
+  const setSide = (side: "left" | "right") => (value: CompareSide) =>
+    store.getState().setCompareSide(side, value);
+
+  function openAsRight(name: string, source: Blob, origin: "file" | "paste") {
+    const docId = store.getState().openDocument({ name, origin, source });
+    store
+      .getState()
+      .setCompareSide("right", { kind: "doc", docId, pointer: "" });
+  }
+  const onFiles = (files: readonly File[]) => {
+    const [file] = files;
+    if (file) openAsRight(file.name, file, "file");
+  };
+  function onFileChosen(event: ChangeEvent<HTMLInputElement>) {
+    onFiles([...(event.target.files ?? [])]);
+    event.target.value = "";
+  }
+
+  const leftDoc = docOf(left, docs);
+  const suggestion = [...docs].reverse().find((d) => d.id !== leftDoc?.id);
+  const openSettings = () => {
+    const state = store.getState();
+    const ctx = { state, doc: undefined, node: undefined };
+    const settings = actionsFor(actions, ctx, "palette").find(
+      (a) => a.id === "shell.settings",
+    );
+    if (settings) void runAction(settings, ctx);
+  };
+  const loadError = status.kind === "error" ? status : null;
+
+  // Back from a result, or once Compare turned into Cancel, the element that
+  // had focus is gone: give it to the right box, or to Cancel while running,
+  // so Escape and typing still reach Compare.
+  useEffect(() => {
+    const now = document.activeElement;
+    if (now !== null && now !== document.body) return;
+    const find = (selector: string) =>
+      box.current?.querySelector<HTMLElement>(selector);
+    (running
+      ? find('[data-testid="compare-cancel"]')
+      : (find('[data-testid="compare-right"] textarea') ??
+        find('[data-testid="compare-right"] select'))
+    )?.focus();
+  }, [running]);
+
+  return (
+    <div className="compare-inputs" ref={box}>
+      <div className="compare-toolbar">
+        <h2 id="compare-title" className="compare-title">
+          Compare
+        </h2>
+        <span className="compare-spacer" />
+        <Button
+          disabled={running}
+          onClick={() => store.getState().swapCompareSides()}
+        >
+          Swap sides
+        </Button>
+        {running ? (
+          <>
+            <span role="status" className="muted">
+              {PHASES[status.phase ?? "left"]}
+            </span>
+            <Button
+              data-testid="compare-cancel"
+              onClick={() => store.getState().cancelCompare()}
+            >
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <Button
+            variant="primary"
+            data-testid="compare-run"
+            disabled={!canRun}
+            onClick={run}
+          >
+            Compare <Kbd shortcut="Mod+Enter" />
+          </Button>
+        )}
+      </div>
+      {(tooLarge || loadError?.tooLarge) && (
+        <div className="compare-banner" role="alert">
+          <strong>
+            {tooLarge
+              ? `Compare loads both sides into memory: ${sizeText(bytes[0])} + ${sizeText(bytes[1])} is above the ${limitMb} MB limit.`
+              : loadError?.message}
+          </strong>{" "}
+          <span>
+            Raise it in{" "}
+            <button
+              type="button"
+              className="compare-link"
+              onClick={openSettings}
+            >
+              Settings › Memory limit
+            </button>{" "}
+            (up to 128 MB), or compare a part: run a JSONPath on each file, open
+            the results as tabs, and compare those.
+          </span>
+        </div>
+      )}
+      {loadError && !loadError.tooLarge && (
+        <p className="compare-error" role="alert">
+          {loadError.message}
+        </p>
+      )}
+      <div className="compare-boxes">
+        <SideBox
+          side="left"
+          value={left}
+          state={leftState}
+          docs={docs}
+          notLoaded={tooLarge}
+          onChange={setSide("left")}
+        />
+        <SideBox
+          side="right"
+          value={right}
+          state={rightState}
+          docs={docs}
+          notLoaded={tooLarge}
+          onChange={setSide("right")}
+          onOpenFile={() => fileInput.current?.click()}
+          onFiles={onFiles}
+          onLargeText={(text) =>
+            openAsRight(
+              "Pasted text",
+              new Blob([text], { type: "text/plain" }),
+              "paste",
+            )
+          }
+          {...(suggestion && { suggestion })}
+        />
+      </div>
+      <input
+        ref={fileInput}
+        type="file"
+        accept={OPEN_ACCEPT}
+        hidden
+        onChange={onFileChosen}
+      />
+      <footer className="compare-status">
+        {statusLine(leftState, rightState, bytes, tooLarge)}
+      </footer>
+    </div>
+  );
+}

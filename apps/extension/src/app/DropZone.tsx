@@ -34,7 +34,8 @@ export function DropZone({ onFiles, children }: DropZoneProps) {
     depth.current = 0;
     setDragging(false);
     const files = [...event.dataTransfer.files];
-    if (files.length === 0) return;
+    // A target that took the files itself (Compare's right box) prevented the default.
+    if (files.length === 0 || event.defaultPrevented) return;
     event.preventDefault();
     onFiles(files);
   }
