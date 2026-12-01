@@ -362,16 +362,23 @@ describe("JSONPath: functions (2.4)", () => {
     expect(paths(doc, "$[?match(@.s, '[^x]b[$]')]")).toEqual(["$[1]"]);
   });
 
-  it("keeps match() and search() patterns apart in one query", () => {
-    const doc = parseJsonValue(`["ab","x^aby"]`);
-    expect(paths(doc, "$[?match(@,'ab') || search(@,'^ab')]")).toEqual([
+  it("keeps match() and search() of one pattern apart in one query", () => {
+    const doc = parseJsonValue(`["ab","xaby"]`);
+    // A shared anchored entry would drop $[1].
+    expect(paths(doc, "$[?match(@,'ab') || search(@,'ab')]")).toEqual([
       "$[0]",
       "$[1]",
     ]);
-    expect(paths(doc, "$[?search(@,'^ab') || match(@,'ab')]")).toEqual([
-      "$[0]",
+    // A shared unanchored entry would keep $[1] out of !match().
+    expect(paths(doc, "$[?search(@,'ab') && !match(@,'ab')]")).toEqual([
       "$[1]",
     ]);
+  });
+
+  it("treats a pattern nested too deep as not I-Regexp, not a stack overflow", () => {
+    const pattern = "(".repeat(5000) + "a" + ")".repeat(5000);
+    const doc: JsonValue = [{ s: "a", p: pattern }];
+    expect(queryJsonPath(doc, "$[?match(@.s, @.p)]").matches).toEqual([]);
   });
 
   it("treats a pattern that is not I-Regexp as false (RFC 9535, 2.4.6)", () => {
@@ -640,5 +647,46 @@ describe("JSONPath: other dialects' syntax", () => {
 
   it("gives no hint to a negative index or slice", () => {
     expect(error("$[-x]")).toBe("Expected a selector at column 3.");
+  });
+});
+
+describe("JSONPath: review fixes", () => {
+  it("queries an object whose member is named isLosslessNumber", () => {
+    const doc = parseJsonValue(`{"item":{"isLosslessNumber":true,"n":7}}`);
+    expect(values(doc, "$.item.n")).toBe("[7]");
+    expect(paths(doc, "$.item.*")).toEqual([
+      "$.item.isLosslessNumber",
+      "$.item.n",
+    ]);
+    expect(paths(doc, "$[?length(@) == 2]")).toEqual(["$.item"]);
+  });
+
+  it("compares numbers whose exponents differ beyond 2^53", () => {
+    const doc = parseJsonValue("[1e9007199254740992]");
+    expect(paths(doc, "$[?@ == 1e9007199254740993]")).toEqual([]);
+    expect(paths(doc, "$[?@ < 1e9007199254740993]")).toEqual(["$[0]"]);
+    expect(paths(parseJsonValue("[79.0]"), "$[?@ == 79]")).toEqual(["$[0]"]);
+  });
+
+  it("refuses an unpaired surrogate written raw in a string", () => {
+    expect(parseJsonPath("$['a\uD800b']").ok).toBe(false);
+    expect(parseJsonPath("$['a\uDC00b']").ok).toBe(false);
+    expect(parseJsonPath("$[?@.a == '\uD800']").ok).toBe(false);
+    expect(parseJsonPath("$['\u{1F600}']").ok).toBe(true);
+  });
+
+  it("refuses too many segments with a syntax error", () => {
+    expect(parseJsonPath("$" + ".a".repeat(256)).ok).toBe(true);
+    const result = parseJsonPath("$" + ".a".repeat(257));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toContain("Too many segments");
+  });
+
+  it("runs a long chain of && and || without a stack overflow", () => {
+    for (const op of ["&&", "||"]) {
+      const query = "$[?" + Array(5000).fill("@").join(op) + "]";
+      expect(paths([0], query)).toEqual(["$[0]"]);
+    }
+    expect(paths([0, 1], "$[?@ == 0 || @ == 1 && @ == 0]")).toEqual(["$[0]"]);
   });
 });

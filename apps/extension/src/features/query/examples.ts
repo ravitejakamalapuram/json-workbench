@@ -38,7 +38,11 @@ export async function examplesFor(
   const fields = item?.kind === "object" ? await page(index, item) : [];
   const text = named(fields.find((node) => node.kind === "string"));
   const number = named(fields.find((node) => node.kind === "number"));
-  const object = top.find((node) => node.kind === "object" && node.childCount);
+  // Only under an object root: an array root's items have no member name.
+  const object =
+    root?.kind === "object"
+      ? top.find((node) => node.kind === "object" && node.childCount)
+      : undefined;
   const leaf = named((await page(index, object)).at(0));
 
   const examples: Example[] = [];

@@ -383,6 +383,9 @@ export class RangeIndex implements DocumentIndex {
 
   async #resolve(pointer: Pointer): Promise<Resolved | null> {
     await this.#firstRows;
+    // Taken before any listing: one read with the pass still running may miss
+    // a later duplicate key, so its answers are not kept even if the pass ends meanwhile.
+    const sealed = this.#final;
     if (pointer !== "" && !pointer.startsWith("/")) return null;
     const known = this.#resolved.get(pointer);
     if (known) return known;
@@ -408,11 +411,12 @@ export class RangeIndex implements DocumentIndex {
       keys.push(child.key);
       positions.push(child.index);
       item = child;
-      this.#remember(prefix, {
-        item,
-        keys: [...keys],
-        positions: [...positions],
-      });
+      if (sealed)
+        this.#remember(prefix, {
+          item,
+          keys: [...keys],
+          positions: [...positions],
+        });
     }
     return { item, keys, positions };
   }

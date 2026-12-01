@@ -154,6 +154,8 @@ describe("Only matches", () => {
     act(() => store.getState().select({ docId, pointer: "/customer/email" }));
     await waitFor(() => expect(rows()).toContain("/customer/email"));
     expect(rows()).toContain("/status");
+    // The root lists all its keys again, so none is hidden any more.
+    expect(screen.queryByText(/hidden by/)).toBeNull();
   });
 
   it("gives the person's own tree back after a tab switch under the filter", async () => {

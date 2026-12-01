@@ -21,6 +21,7 @@ import {
   count,
   dollar,
   literal,
+  run,
   search,
   selected,
   ORDER,
@@ -126,6 +127,19 @@ describe("Only matches", () => {
     await user.click(screen.getByRole("button", { name: "Close search" }));
     await waitFor(() => expect(rows()).toContain("/status"));
     expect(screen.queryByText(/hidden by/)).toBeNull();
+  });
+
+  it("opens the search row, where its chip is, when the action turns it on", async () => {
+    const user = userEvent.setup();
+    await showTree();
+    await user.type(search(), "HD-900");
+    await waitFor(() => expect(count().textContent).toBe("1 of 1"));
+    await user.click(screen.getByRole("button", { name: "Close search" }));
+    expect(screen.queryByTestId("tree-search")).toBeNull();
+    await run("tree.onlyMatches");
+    await waitFor(() =>
+      expect(only().getAttribute("aria-pressed")).toBe("true"),
+    );
   });
 
   it("filters once a streamed text search ends, not on each batch", async () => {

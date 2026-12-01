@@ -95,6 +95,8 @@ def journey(page: Page, files: dict[str, Path], steps: Steps) -> None:
         search = page.get_by_test_id("tree-search")
         search.fill("$.id")
         expect(page.get_by_test_id("tree-search-count")).to_have_text("1 of 1")
+        # Cleared first, so a value left from an earlier run cannot pass the wait.
+        page.evaluate("navigator.clipboard.writeText('')")
         page.get_by_role("button", name="Copy results").click()
         # The values are read in a worker first, so the copy lands a moment later.
         page.wait_for_function(

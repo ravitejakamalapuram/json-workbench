@@ -183,8 +183,13 @@ export function tryQuery(owner: DocumentIndex, text: string) {
   });
 }
 
+/** Turning it on opens the search row, where its chip is: the filter is never on out of sight. */
 export function toggleOnlyMatches(owner: DocumentIndex) {
-  patchSearch(owner, { onlyMatches: !read(owner).onlyMatches });
+  const on = !read(owner).onlyMatches;
+  patchSearch(
+    owner,
+    on ? { onlyMatches: true, open: true } : { onlyMatches: false },
+  );
 }
 
 /** The search running for each index, so the Stop button can end it. */
@@ -254,7 +259,7 @@ export function useSearchRunner(
       if (!parsed.ok) {
         const column = parsed.column + lead;
         const message = parsed.message.replace(
-          /at column \d+\.$/,
+          /at column \d+\./,
           `at column ${column}.`,
         );
         patchSearch(owner, { syntax: { message, column }, phase: "idle" });

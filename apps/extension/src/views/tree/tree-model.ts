@@ -132,6 +132,8 @@ export function createTreeModel(
   let unfiltered: OpenNode | null | undefined;
   /** What "Only matches" shows, so a node it lists reopens filtered after a collapse. */
   let filtered: OpenNode | null = null;
+  /** Containers of the document's own index that reveal() listed in full under the filter. */
+  let widened = new Set<Pointer>();
   /** The read of the root, shared by load() and whoever needs the root first. */
   let loading: Promise<void> | undefined;
   let embedded: ReadonlyMap<string, EmbeddedState> = new Map();
@@ -284,8 +286,10 @@ export function createTreeModel(
         const open = openAt(path);
         if (!open) return null;
         // A row "Only matches" hid (the breadcrumbs lead there): list its siblings again.
-        if (open.only && !open.only.includes(position) && root)
+        if (open.only && !open.only.includes(position) && root) {
           root = withAll(root, path);
+          if (open.source.via.length === 0) widened.add(open.source.pointer);
+        }
         path = [...path, position];
       }
       if (hop < hops.length - 1) {
@@ -367,6 +371,7 @@ export function createTreeModel(
     root = next ?? unfiltered ?? null;
     if (next === null) unfiltered = undefined;
     filtered = next;
+    widened = new Set();
     changed();
   }
 
@@ -537,8 +542,16 @@ export function createTreeModel(
     indexOf(path: Path): number | null {
       if (path.length === 0) return 0;
       if (!root || !openAt(path.slice(0, -1))) return null;
+      // A row "Only matches" hid has no index (rows.indexOf would give its parent's row).
+      for (let depth = 0; depth < path.length; depth++) {
+        const only = openAt(path.slice(0, depth))?.only;
+        if (only && !only.includes(path[depth] as number)) return null;
+      }
       return indexOf(root, path);
     },
+
+    /** Pointers of the containers a reveal listed in full under the current filter. */
+    widened: (): ReadonlySet<Pointer> => widened,
 
     /** The row with its node read, for moving to a row whose page is not loaded yet. */
     loadedRow: quietly(async (at: number): Promise<Row | null> => {
@@ -592,6 +605,8 @@ export function createTreeModel(
       if (unfiltered) release(mountedIndexes(unfiltered, index));
       root = null;
       unfiltered = undefined;
+      filtered = null;
+      widened = new Set();
       rootInfo = null;
       loading = undefined;
       embedded = new Map();
