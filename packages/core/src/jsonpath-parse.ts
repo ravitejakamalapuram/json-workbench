@@ -71,6 +71,11 @@ export const JSONPATH_FUNCTIONS: Readonly<
   value: { params: ["nodes"], result: "value" },
 };
 
+/** A query or pattern past a resource limit of this engine (RFC 9535, 2.1), not a wrong one. */
+export class JsonPathLimitError extends Error {
+  override name = "JsonPathLimitError";
+}
+
 export class JsonPathSyntaxError extends Error {
   /** 1-based, in UTF-16 code units of the query text. */
   readonly column: number;
@@ -103,7 +108,7 @@ const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 const FUNCTION_NAME = /[a-z][a-z0-9_]*/y;
 /** Nested expressions allowed; far beyond any hand-written query, far below the stack. */
 const MAX_DEPTH = 128;
-const MAX_SEGMENTS = 256;
+export const MAX_SEGMENTS = 256;
 
 const isDigit = (c: string | undefined) =>
   c !== undefined && c >= "0" && c <= "9";

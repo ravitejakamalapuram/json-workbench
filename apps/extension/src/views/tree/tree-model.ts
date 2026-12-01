@@ -196,6 +196,13 @@ export function createTreeModel(
     if (path.length > 0 && !openAt(path.slice(0, -1))) return;
     if (openAt(path)) return;
     const kept = filtered && findOpen(filtered, path);
+    // The filtered subtree comes back, so what reveal() listed in full under it hides rows again.
+    if (kept && kept.source.via.length === 0) {
+      const under = kept.source.pointer;
+      widened = new Set(
+        [...widened].filter((p) => p !== under && !p.startsWith(`${under}/`)),
+      );
+    }
     setOpen(path, kept || openNode(source, first.total, first.totalFinal));
     changed();
   }
