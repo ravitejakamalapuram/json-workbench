@@ -130,6 +130,8 @@ export function createTreeModel(
   let root: OpenNode | null = null;
   /** While "Only matches" shows: the tree the user had open, given back when it ends. */
   let unfiltered: OpenNode | null | undefined;
+  /** What "Only matches" shows, so a node it lists reopens filtered after a collapse. */
+  let filtered: OpenNode | null = null;
   /** The read of the root, shared by load() and whoever needs the root first. */
   let loading: Promise<void> | undefined;
   let embedded: ReadonlyMap<string, EmbeddedState> = new Map();
@@ -191,7 +193,8 @@ export function createTreeModel(
     // The parent may have closed while the page was read, and another call may have opened this one.
     if (path.length > 0 && !openAt(path.slice(0, -1))) return;
     if (openAt(path)) return;
-    setOpen(path, openNode(source, first.total, first.totalFinal));
+    const kept = filtered && findOpen(filtered, path);
+    setOpen(path, kept || openNode(source, first.total, first.totalFinal));
     changed();
   }
 
@@ -355,14 +358,15 @@ export function createTreeModel(
     changed();
   }
 
-  /** Shows `filtered` (rows.ts onlyRows) instead of the user's tree, or gives that tree back for null. */
-  function setOnly(filtered: OpenNode | null) {
-    if (filtered === null && unfiltered === undefined) return;
+  /** Shows `next` (rows.ts onlyRows) instead of the user's tree, or gives that tree back for null. */
+  function setOnly(next: OpenNode | null) {
+    if (next === null && unfiltered === undefined) return;
     // Strings expanded under the filter go with it; the user's own stay with their tree.
     if (unfiltered === undefined) unfiltered = root;
     else if (root) release(mountedIndexes(root, index));
-    root = filtered ?? unfiltered ?? null;
-    if (filtered === null) unfiltered = undefined;
+    root = next ?? unfiltered ?? null;
+    if (next === null) unfiltered = undefined;
+    filtered = next;
     changed();
   }
 

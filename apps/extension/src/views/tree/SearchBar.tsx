@@ -68,15 +68,20 @@ export function SearchBar({ index, layout }: SearchBarProps) {
     patchSearch(index, { wantsFocus: false });
   }, [wantsFocus, index]);
 
-  // Escape closes the examples, then stops a running search, then clears or closes.
+  // Closing the row takes "Only matches" with it: a filtered tree with its
+  // toggle out of sight would have no visible way back.
+  const close = () => patchSearch(index, { open: false, onlyMatches: false });
+
+  // Escape closes the examples, then stops a running search, then clears the
+  // query, then closes the row.
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (picker.onKey(event)) void 0;
     else if (event.key === "Enter") stepMatch(index, event.shiftKey ? -1 : 1);
     else if (event.key === "Escape" && state.phase === "running")
       stopSearch(index);
-    else if (event.key === "Escape" && layout === "row")
-      patchSearch(index, { open: false });
-    else if (event.key === "Escape") setQuery(index, { text: "" });
+    else if (event.key === "Escape" && (layout === "inline" || query.text))
+      setQuery(index, { text: "" });
+    else if (event.key === "Escape") close();
     else return;
     event.preventDefault();
   }
@@ -225,7 +230,7 @@ export function SearchBar({ index, layout }: SearchBarProps) {
             type="button"
             className="tree-search-option"
             aria-label="Close search"
-            onClick={() => patchSearch(index, { open: false })}
+            onClick={close}
           >
             ×
           </button>

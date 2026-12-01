@@ -129,6 +129,18 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
   useTreeActions(index, model, active, doc);
   const sidePanel = useSidePanel();
   const hidden = useOnlyMatches(index, model);
+  // The person's own tree comes back when the filter goes, and the hit they
+  // stepped to may sit in a branch it has closed: open the way to it again.
+  const filtering = hidden !== null;
+  const wasFiltering = useRef(filtering);
+  useEffect(() => {
+    const was = wasFiltering.current;
+    wasFiltering.current = filtering;
+    if (!was || filtering) return;
+    const { selection } = store.getState();
+    if (selection?.docId === doc.id)
+      void goTo({ via: selection.via ?? [], pointer: selection.pointer });
+  }, [filtering, store, doc.id, goTo]);
   const hiddenNote = hidden ? hiddenText(hidden) : "";
 
   const markers = useMemo(() => {
