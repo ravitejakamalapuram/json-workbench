@@ -27,9 +27,12 @@ function FrontView() {
 export const ORDER =
   '{"id":48213,"status":"paid","customer":{"email":"a@b.c"},"items":[{"sku":"KB-104","price":79.0,"qty":2},{"sku":"MS-2","price":9.5,"qty":1},{"sku":"HD-900","price":41.4,"qty":1}]}';
 
-export async function showTree(text = ORDER) {
+export async function showTree(
+  text = ORDER,
+  options: Parameters<typeof openText>[2] = { name: "orders.json" },
+) {
   const store = createTestStore();
-  await openText(store, text, { name: "orders.json" });
+  await openText(store, text, options);
   const result = renderWithStore(<FrontView />, { store });
   await screen.findAllByTestId("tree-row");
   await run("tree.search");

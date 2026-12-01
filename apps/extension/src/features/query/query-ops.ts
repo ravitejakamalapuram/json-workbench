@@ -1,18 +1,27 @@
 // What the query worker does: load the whole document with loadValue (which
 // enforces the memory limit) and run the core JSONPath evaluator over it.
 // `query` returns pointers and short summaries only, so highlighting a match
-// never sends its value across; `values` writes the matched values as text
-// when the person copies or opens them.
+// never sends its value across; `values` writes the values at the listed
+// results' pointers as text when the person copies or opens them, so what is
+// copied is what is listed and the query is not evaluated again.
 import {
+  fromJsonPointer,
   queryJsonPath,
   stringifyJsonValue,
   toJsonPath,
   toJsonPointer,
+  type JsonObject,
   type JsonPathMatch,
   type JsonValue,
 } from "@json-workbench/core";
 import { loadValue } from "../../platform/doc/load-value";
-import { LIMITS, type IndexedFormat, type Pointer } from "../../platform/types";
+import { sizeText } from "../../platform/doc/size-text";
+import {
+  LIMITS,
+  TooLargeError,
+  type IndexedFormat,
+  type Pointer,
+} from "../../platform/types";
 import type { Handlers, Op } from "../../platform/workers/protocol";
 
 export type QueryArgs = {
@@ -23,6 +32,10 @@ export type QueryArgs = {
   readonly query: string;
   /** materializeLimitMb in bytes. */
   readonly maxBytes: number;
+};
+
+export type ValuesArgs = Omit<QueryArgs, "query"> & {
+  readonly pointers: readonly Pointer[];
 };
 
 export type QueryMatch = {
@@ -41,8 +54,8 @@ export type QueryResult = {
 
 export type QueryOps = {
   query: Op<QueryArgs, QueryResult>;
-  /** The matched values as one pretty-printed JSON array. */
-  values: Op<QueryArgs, string>;
+  /** The values at `pointers` as one pretty-printed JSON array. */
+  values: Op<ValuesArgs, string>;
 };
 
 const SUMMARY_CHARS = 40;
@@ -85,11 +98,40 @@ export const queryHandlers: Handlers<QueryOps> = {
       capped,
     };
   },
-  async values(args) {
-    const { matches } = await run(args);
-    return stringifyJsonValue(
-      matches.map((match) => match.value),
-      true,
-    );
+  async values({ source, format, maxBytes, pointers }) {
+    const root = await loadValue(source, "", { format, maxBytes });
+    // Written one value at a time, so overlapping results ($..*) are refused
+    // at the limit instead of growing a string past what memory can hold.
+    const parts: string[] = [];
+    let size = 0;
+    for (const pointer of pointers) {
+      const part = stringifyJsonValue(valueAt(root, pointer), true);
+      size += part.length;
+      if (size > maxBytes)
+        throw new TooLargeError(
+          `The results come to more than ${sizeText(maxBytes)}, the memory limit. Narrow the query.`,
+        );
+      parts.push(part.replaceAll("\n", "\n  "));
+    }
+    // The layout JSON.stringify(values, null, 2) gives.
+    return parts.length ? `[\n  ${parts.join(",\n  ")}\n]` : "[]";
   },
 };
+
+function valueAt(root: JsonValue, pointer: Pointer): JsonValue {
+  let value = root;
+  for (const segment of fromJsonPointer(pointer)) {
+    const next: JsonValue | undefined = Array.isArray(value)
+      ? value[Number(segment)]
+      : value !== null &&
+          typeof value === "object" &&
+          Object.hasOwn(value, segment)
+        ? (value as JsonObject)[segment]
+        : undefined;
+    // The pointers come from a query over this same text, so a miss means it changed.
+    if (next === undefined)
+      throw new Error("The document changed; run the query again.");
+    value = next;
+  }
+  return value;
+}

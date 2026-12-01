@@ -10,7 +10,7 @@ import { DetailsPanel } from "./DetailsPanel";
 import { statusLabel } from "./format";
 import { Loading } from "./Loading";
 import { OverflowMenu, type MenuItem } from "./OverflowMenu";
-import { useWidth } from "./use-width";
+import { useWidth } from "../ui/use-width";
 
 const PANEL_ID = "view-panel";
 

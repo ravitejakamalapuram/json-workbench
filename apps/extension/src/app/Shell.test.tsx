@@ -185,11 +185,11 @@ describe("Shell details panel", () => {
     const docId = store.getState().activeDocId ?? "";
     act(() => store.getState().select({ docId, pointer: "/items/0/price" }));
     expect(details.getByText("$.items[0].price")).toBeDefined();
-    // "Query results" has nothing to say until a JSONPath runs; shell.css
-    // hides an empty section, heading and all, which happy-dom does not apply.
+    // "Query results" (which leads) has nothing to say until a JSONPath runs;
+    // shell.css hides an empty section, heading and all, which happy-dom does not apply.
     expect(details.getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "Query results · 0",
       "Selected",
-      "Query results",
     ]);
     await user.click(details.getByRole("button", { name: "Copy path" }));
     expect(await navigator.clipboard.readText()).toBe("$.items[0].price");

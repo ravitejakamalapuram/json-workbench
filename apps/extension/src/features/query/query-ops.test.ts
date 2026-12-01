@@ -20,6 +20,13 @@ const args = (query: string, extra: Partial<QueryArgs> = {}): QueryArgs => ({
   ...extra,
 });
 
+/** Copy and Open read the listed results by pointer, with no query. */
+const withoutQuery = ({ source, format, maxBytes }: QueryArgs) => ({
+  source,
+  format,
+  maxBytes,
+});
+
 describe("query worker handlers", () => {
   it("returns each match as a JSON Pointer, a JSONPath and a short summary", async () => {
     expect(
@@ -71,10 +78,24 @@ describe("query worker handlers", () => {
     expect(result.capped).toBe(true);
   });
 
-  it("writes the matched values as a JSON array that keeps numbers digit for digit", async () => {
-    expect(await queryHandlers.values(args("$..price"), ctx())).toBe(
-      "[\n  79.0,\n  9.5,\n  41.4\n]",
+  it("writes the values at the given pointers as a JSON array that keeps numbers digit for digit", async () => {
+    const rest = withoutQuery(args(""));
+    expect(
+      await queryHandlers.values(
+        { ...rest, pointers: ["/items/0/price", "/items/2"] },
+        ctx(),
+      ),
+    ).toBe('[\n  79.0,\n  {\n    "sku": "HD-900",\n    "price": 41.4\n  }\n]');
+    expect(await queryHandlers.values({ ...rest, pointers: [] }, ctx())).toBe(
+      "[]",
     );
+  });
+
+  it("refuses results that come to more than the memory limit", async () => {
+    const rest = withoutQuery(args("", { maxBytes: 300 }));
+    await expect(
+      queryHandlers.values({ ...rest, pointers: ["", "", "", ""] }, ctx()),
+    ).rejects.toThrow(/results come to more than/);
   });
 
   it("refuses a document above the memory limit before evaluating", async () => {

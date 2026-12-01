@@ -51,8 +51,17 @@ export type SearchState = {
   readonly matches: readonly QueryMatch[];
   /** The JSONPath does not parse; checked as it is typed, and nothing runs. */
   readonly syntax: { readonly message: string; readonly column: number } | null;
-  /** The document's bytes, when it is over the memory limit JSONPath needs. */
-  readonly tooLarge: number | null;
+  /**
+   * JSONPath cannot load the document: its bytes, and the worker's reason when
+   * the file is under the size limit but holds too many values (null: the
+   * size itself is over the limit).
+   */
+  readonly tooLarge: {
+    readonly bytes: number;
+    readonly reason: string | null;
+  } | null;
+  /** The JSONPath whose results `matches` lists, which Copy and Open name. */
+  readonly ran: string | null;
   /** The examples under an empty JSONPath box are showing. */
   readonly examples: boolean;
 };
@@ -75,6 +84,7 @@ const IDLE: SearchState = {
   matches: [],
   syntax: null,
   tooLarge: null,
+  ran: null,
   examples: false,
 };
 
@@ -163,7 +173,11 @@ export function stopSearch(owner: DocumentIndex) {
 }
 
 export const hasMatches = () => store.getState().hits.length > 0;
-export const hasResults = () => store.getState().matches.length > 0;
+/** Copy results: only while the listed results stand for the box (not under a syntax error). */
+export const hasResults = () => {
+  const { matches, phase, syntax } = store.getState();
+  return matches.length > 0 && phase === "done" && !syntax;
+};
 
 const NO_RESULTS = {
   hits: [],
@@ -176,6 +190,7 @@ const NO_RESULTS = {
   matches: [],
   syntax: null,
   tooLarge: null,
+  ran: null,
 } as const satisfies Partial<SearchState>;
 
 /**
@@ -196,6 +211,8 @@ export function useSearchRunner(
   useEffect(() => {
     // Leading and trailing spaces are not JSONPath, but nobody means them.
     const text = jsonPath ? query.text.trim() : query.text;
+    // Columns count from the box as typed, leading spaces included.
+    const lead = query.text.length - query.text.trimStart().length;
     // A state that explained the last query must not stand for this one.
     const { syntax, tooLarge } = read(owner);
     if (syntax || tooLarge)
@@ -208,12 +225,20 @@ export function useSearchRunner(
       const parsed = parseJsonPath(text);
       // The tree stays as it was while the query is being retyped.
       if (!parsed.ok) {
-        const { message, column } = parsed;
+        const column = parsed.column + lead;
+        const message = parsed.message.replace(
+          /at column \d+\.$/,
+          `at column ${column}.`,
+        );
         patchSearch(owner, { syntax: { message, column }, phase: "idle" });
         return;
       }
+      // Said before a worker starts: the worker would only refuse it.
       if (source.size > maxBytes) {
-        patchSearch(owner, { ...NO_RESULTS, tooLarge: source.size });
+        patchSearch(owner, {
+          ...NO_RESULTS,
+          tooLarge: { bytes: source.size, reason: null },
+        });
         return;
       }
     }
@@ -221,8 +246,12 @@ export function useSearchRunner(
     const live = () => !controller.signal.aborted;
     const fail = (error: unknown) => {
       if (!live()) return;
+      // Past the size check, the worker refuses a file with too many values.
       if (error instanceof TooLargeError)
-        patchSearch(owner, { ...NO_RESULTS, tooLarge: source.size });
+        patchSearch(owner, {
+          ...NO_RESULTS,
+          tooLarge: { bytes: source.size, reason: error.message },
+        });
       else
         patchSearch(owner, {
           phase: "error",
@@ -246,6 +275,7 @@ export function useSearchRunner(
               hits,
               matches,
               capped,
+              ran: text,
               current: hits.length > 0 ? 0 : -1,
             }),
           fail,
@@ -298,9 +328,10 @@ export function useSearchRunner(
   useEffect(() => {
     if (!hit) return;
     let live = true;
-    index
-      .pointerAt(hit.byteStart)
-      .then((pointer) => live && goTo(pointer), ignoreAbort);
+    (hit.pointer !== undefined
+      ? Promise.resolve(hit.pointer)
+      : index.pointerAt(hit.byteStart)
+    ).then((pointer) => live && goTo(pointer), ignoreAbort);
     return () => {
       live = false;
     };

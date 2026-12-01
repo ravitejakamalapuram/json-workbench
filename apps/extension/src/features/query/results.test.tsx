@@ -3,6 +3,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registry } from "../../app/registry";
+import { DetailsPanel } from "../../app/shell/DetailsPanel";
 import { useAppStore } from "../../store";
 import { fakeWorker } from "../../testing/fake-worker";
 import {
@@ -11,6 +12,7 @@ import {
   renderWithStore,
 } from "../../testing/render";
 import { treeView } from "../../views/tree";
+import { hasResults } from "../../views/tree/search";
 import { queryHandlers } from "./query-ops";
 import { spawnQueryWorker } from "./spawn";
 import {
@@ -52,9 +54,7 @@ function TreeWithDetails() {
     <>
       <treeView.Toolbar doc={doc} />
       <treeView.Component key={doc.id} doc={doc} />
-      <aside aria-label="Details">
-        <section.Component doc={doc} />
-      </aside>
+      <DetailsPanel doc={doc} view="tree" overlay={false} />
     </>
   );
 }
@@ -73,12 +73,22 @@ async function queried(query: string) {
 }
 
 const details = () =>
-  within(screen.getByRole("complementary", { name: "Details" }));
+  within(screen.getByRole("region", { name: /^Query results ·/ }));
 
 describe("query results", () => {
   it("is a details section for the tree", () => {
     expect(section.title).toBe("Query results");
     expect(section.views).toEqual(["tree"]);
+  });
+
+  it("comes before Selected, with the count in its heading (mockup q1)", async () => {
+    await queried("$..price");
+    const panel = within(
+      screen.getByRole("complementary", { name: "Details" }),
+    );
+    expect(
+      panel.getAllByRole("heading").map((heading) => heading.textContent),
+    ).toEqual(["Query results · 3", "Selected"]);
   });
 
   it("lists each result's path and goes to the one clicked", async () => {
@@ -115,6 +125,27 @@ describe("query results", () => {
     await waitFor(async () =>
       expect(await navigator.clipboard.readText()).toBe("[\n  48213\n]"),
     );
+  });
+
+  it("copies the results listed, not a query still being typed", async () => {
+    const { user, store } = await queried("$..price");
+    // Within the debounce the list still shows $..price, not $..prices.
+    await user.type(search(), "s");
+    await user.click(
+      details().getByRole("button", { name: "Open as new tab" }),
+    );
+    await waitFor(() => expect(store.getState().docs).toHaveLength(2));
+    const opened = store.getState().docs[1]!;
+    expect(opened.name).toBe("orders · $..price");
+    expect(await opened.source.text()).toBe("[\n  79.0,\n  9.5,\n  41.4\n]");
+  });
+
+  it("offers Copy results only while the listed results stand for the box", async () => {
+    const { user } = await queried("$..price");
+    expect(hasResults()).toBe(true);
+    await user.type(search(), " x");
+    await waitFor(() => expect(count().textContent).toMatch(/^Invalid/));
+    expect(hasResults()).toBe(false);
   });
 
   it("opens the results as a new document named after the query", async () => {

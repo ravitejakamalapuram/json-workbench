@@ -23,7 +23,9 @@ async function trailsOf(
   hits: readonly SearchHit[],
 ): Promise<{ trails: Step[][]; hidden: Hidden }> {
   const pointers = new Set(
-    await Promise.all(hits.map((hit) => index.pointerAt(hit.byteStart))),
+    await Promise.all(
+      hits.map((hit) => hit.pointer ?? index.pointerAt(hit.byteStart)),
+    ),
   );
   const nodes = new Map<Pointer, Promise<NodeInfo | null>>();
   const nodeAt = (pointer: Pointer) => {

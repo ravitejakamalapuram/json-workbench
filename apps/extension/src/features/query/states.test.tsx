@@ -2,7 +2,9 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooLargeError } from "../../platform/types";
 import { fakeWorker } from "../../testing/fake-worker";
+import { hasMatches } from "../../views/tree/search";
 import { queryHandlers, type QueryOps } from "./query-ops";
 import { spawnQueryWorker } from "./spawn";
 import {
@@ -34,7 +36,11 @@ describe("JSONPath states", () => {
     const { store } = await showTree();
     await user.click(dollar());
     await user.type(search(), literal("$.items[?@.price >]"));
-    await waitFor(() => expect(count().textContent).toBe("Invalid"));
+    await waitFor(() => expect(count().textContent).toMatch(/^Invalid/));
+    // The count is the live region, so the reason is spoken there too.
+    expect(count().textContent).toBe(
+      "Invalid; JSONPath: expected a value after '>' at column 19.",
+    );
     expect(search().getAttribute("aria-invalid")).toBe("true");
     const banner = screen.getByTestId("query-banner");
     expect(banner.textContent).toContain(
@@ -47,6 +53,36 @@ describe("JSONPath states", () => {
     expect(search().getAttribute("aria-describedby")).toBe(banner.id);
     expect(spawnQueryWorker).not.toHaveBeenCalled();
     expect(selected(store)).toBeUndefined();
+  });
+
+  it("keeps the last valid query's hits while the text does not parse, and does not step", async () => {
+    const user = userEvent.setup();
+    const { store } = await showTree();
+    await user.click(dollar());
+    await user.type(search(), "$..price");
+    await waitFor(() => expect(count().textContent).toBe("1 of 3"));
+    await waitFor(() => expect(selected(store)).toBe("/items/0/price"));
+    await user.type(search(), " x");
+    await waitFor(() => expect(count().textContent).toMatch(/^Invalid/));
+    expect(hasMatches()).toBe(true);
+    await user.keyboard("{Enter}");
+    await run("tree.nextMatch");
+    expect(selected(store)).toBe("/items/0/price");
+  });
+
+  it("counts the error column from the start of the box, leading spaces included", async () => {
+    const user = userEvent.setup();
+    await showTree();
+    await user.click(dollar());
+    await user.type(search(), "  $.a b");
+    await waitFor(() =>
+      expect(screen.getByTestId("query-banner").textContent).toContain(
+        "unexpected 'b' at column 7.",
+      ),
+    );
+    expect(screen.getByTestId("query-caret").textContent).toBe(
+      `  $.a b\n${" ".repeat(6)}^`,
+    );
   });
 
   it("says nothing matches and keeps the whole tree when Only matches has nothing to show", async () => {
@@ -69,14 +105,36 @@ describe("JSONPath states", () => {
     vi.spyOn(Blob.prototype, "size", "get").mockReturnValue(312 * 1024 ** 2);
     await user.click(dollar());
     await user.type(search(), "$.id");
-    await waitFor(() => expect(count().textContent).toBe("Too large"));
+    await waitFor(() => expect(count().textContent).toMatch(/^Too large/));
     vi.restoreAllMocks();
+    expect(count().textContent).toBe(
+      "Too large; JSONPath runs on files up to 64 MB, and this one is 312 MB.",
+    );
     expect(screen.getByTestId("query-banner").textContent).toBe(
       "JSONPath runs on files up to 64 MB, and this one is 312 MB." +
         "Raise the limit in Settings › Memory limit (up to 128 MB), or turn off $ to use text search, which streams and works at any size.",
     );
     expect(spawnQueryWorker).not.toHaveBeenCalled();
     expect(store.getState().materializeLimitMb).toBe(64);
+  });
+
+  it("gives the worker's reason when a file under the size limit holds too many values", async () => {
+    const user = userEvent.setup();
+    await showTree();
+    const reason =
+      "This document has about 9,000,000 values, more than the 6,710,886 that fit in memory under the 64 MB limit.";
+    vi.mocked(spawnQueryWorker).mockImplementation(() =>
+      fakeWorker<QueryOps>({
+        ...queryHandlers,
+        query: () => Promise.reject(new TooLargeError(reason)),
+      }),
+    );
+    await user.click(dollar());
+    await user.type(search(), "$.id");
+    await waitFor(() => expect(count().textContent).toMatch(/^Too large/));
+    const banner = screen.getByTestId("query-banner").textContent;
+    expect(banner).toContain(`JSONPath: t${reason.slice(1)}`);
+    expect(banner).not.toContain("and this one is");
   });
 
   it("stops a running query with Escape", async () => {

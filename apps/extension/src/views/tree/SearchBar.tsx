@@ -12,7 +12,7 @@ import {
 } from "../../features/query/Examples";
 import { bannerOf, QUERY_BANNER_ID } from "../../features/query/QueryBanner";
 import type { DocumentIndex, SearchQuery } from "../../platform/types";
-import { countLabel, Skipped } from "./search-count";
+import { countLabel, Reason, Skipped } from "./search-count";
 import {
   patchSearch,
   setQuery,
@@ -185,6 +185,7 @@ export function SearchBar({ index, layout }: SearchBarProps) {
         >
           {countLabel(state)}
           <Skipped count={state.phase === "done" ? state.skipped : 0} />
+          <Reason state={state} />
         </span>
         {state.phase === "running" && (
           <button

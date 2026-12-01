@@ -1,5 +1,7 @@
 // The search's count, a live region: "1 of 2", "Searching… 40%", "Invalid".
+import { bannerReason } from "../../features/query/QueryBanner";
 import { LIMITS, MiB } from "../../platform/types";
+import { useAppStore } from "../../store";
 import type { SearchState } from "./search";
 
 export function countLabel({
@@ -46,4 +48,17 @@ export function Skipped({ count }: { readonly count: number }) {
       </span>
     </>
   );
+}
+
+/**
+ * Why a JSONPath did not run, spoken with "Invalid" or "Too large": the banner
+ * is only the input's description, which screen readers do not read again as
+ * it changes while typing.
+ */
+export function Reason({ state }: { readonly state: SearchState }) {
+  const limitMb = useAppStore((s) => s.materializeLimitMb);
+  const reason = state.jsonPath ? bannerReason(state, limitMb) : null;
+  return reason ? (
+    <span className="visually-hidden">{`; ${reason}`}</span>
+  ) : null;
 }

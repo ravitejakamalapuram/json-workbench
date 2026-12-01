@@ -112,6 +112,21 @@ describe("Only matches", () => {
     expect(screen.queryByText(/hidden by/)).toBeNull();
   });
 
+  it("treats a match on a JSONL document's root as the document, not its first record", async () => {
+    const user = userEvent.setup();
+    const { store } = await showTree('{"a":1}\n{"a":2}\n', {
+      name: "log.jsonl",
+      format: "jsonl",
+    });
+    await user.click(dollar());
+    await user.type(search(), "$");
+    await waitFor(() => expect(count().textContent).toBe("1 of 1"));
+    await waitFor(() => expect(selected(store)).toBe(""));
+    await user.click(only());
+    await waitFor(() => expect(rows()).toEqual(["", "/0", "/1"]));
+    expect(screen.queryByText(/hidden by/)).toBeNull();
+  });
+
   it("filters text matches too, and turns on and off with its action", async () => {
     const user = userEvent.setup();
     await showTree();

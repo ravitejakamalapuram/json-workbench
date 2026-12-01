@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   LIMITS,
+  type DetailsSection,
   type DocumentIndex,
   type DocumentModel,
   type Pointer,
@@ -31,9 +32,10 @@ type DetailsProps = {
 };
 
 /**
- * The one Selected block (path, Copy path, Copy value), then the registry's
- * sections for this view in registry order. A section that renders nothing
- * is hidden by CSS (.details-body:empty), heading and all.
+ * The one Selected block (path, Copy path, Copy value) and the registry's
+ * sections for this view in registry order, those marked `first` above it. A
+ * section that renders nothing is hidden by CSS (.details-body:empty),
+ * heading and all.
  */
 export function DetailsPanel({ doc, view, overlay }: DetailsProps) {
   const selection = useAppStore((state) => state.selection);
@@ -82,6 +84,11 @@ export function DetailsPanel({ doc, view, overlay }: DetailsProps) {
           ×
         </Button>
       )}
+      {sections
+        .filter((section) => section.first)
+        .map((section) => (
+          <Section key={section.id} section={section} doc={doc} />
+        ))}
       <section className="details-section" aria-labelledby="details-selected">
         <h2 id="details-selected" className="caption">
           Selected
@@ -92,23 +99,37 @@ export function DetailsPanel({ doc, view, overlay }: DetailsProps) {
           <Selected key={selected.pointer} index={index} selection={selected} />
         )}
       </section>
-      {sections.map((section) => (
-        <section
-          key={section.id}
-          className="details-section"
-          aria-labelledby={`details-${section.id}`}
-        >
-          <h2 id={`details-${section.id}`} className="caption">
-            {section.title}
-          </h2>
-          <div className="details-body">
-            <Suspense fallback={null}>
-              <section.Component doc={doc} />
-            </Suspense>
-          </div>
-        </section>
-      ))}
+      {sections
+        .filter((section) => !section.first)
+        .map((section) => (
+          <Section key={section.id} section={section} doc={doc} />
+        ))}
     </aside>
+  );
+}
+
+function Section({
+  section,
+  doc,
+}: {
+  readonly section: DetailsSection;
+  readonly doc: DocumentModel;
+}) {
+  const { Title, Component } = section;
+  return (
+    <section
+      className="details-section"
+      aria-labelledby={`details-${section.id}`}
+    >
+      <h2 id={`details-${section.id}`} className="caption">
+        {Title ? <Title doc={doc} /> : section.title}
+      </h2>
+      <div className="details-body">
+        <Suspense fallback={null}>
+          <Component doc={doc} />
+        </Suspense>
+      </div>
+    </section>
   );
 }
 

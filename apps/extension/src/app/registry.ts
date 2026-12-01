@@ -23,7 +23,7 @@ const views = [treeView, rawView];
 export const registry: Registry = {
   modes,
   views,
-  /** Stacked under the shell's Selected block, in this order. */
+  /** Stacked under the shell's Selected block, in this order (a `first` one above it). */
   details: [queryResultsDetails, rawProblemDetails],
   actions: [
     ...coreActions(modes, views),

@@ -2,17 +2,13 @@
 // so the next keystroke or Escape ends it by aborting the signal. Results come
 // back as pointers and become SearchHits through DocumentIndex.offsets, so
 // the tree's search highlight, count and stepping serve them unchanged.
-import {
-  TooLargeError,
-  type DocumentIndex,
-  type SearchHit,
-} from "../../platform/types";
+import type { DocumentIndex, SearchHit } from "../../platform/types";
 import { createWorkerClient } from "../../platform/workers/client";
-import type { QueryArgs, QueryMatch, QueryOps } from "./query-ops";
+import type { QueryArgs, QueryMatch, QueryOps, ValuesArgs } from "./query-ops";
 import { spawnQueryWorker } from "./spawn";
 
 export type JsonPathRun = {
-  /** One per match, in result order; `matches[n]` is the match of `hits[n]`. */
+  /** One per match, in text order; `matches[n]` is the match of `hits[n]`. */
   readonly hits: readonly SearchHit[];
   readonly matches: readonly QueryMatch[];
   readonly capped: boolean;
@@ -20,12 +16,9 @@ export type JsonPathRun = {
 
 async function call<K extends keyof QueryOps>(
   op: K,
-  args: QueryArgs,
+  args: QueryOps[K]["args"],
   signal?: AbortSignal,
 ): Promise<QueryOps[K]["result"]> {
-  // Said before a worker starts: a file over the limit would only be refused there.
-  if (args.source.size > args.maxBytes)
-    throw new TooLargeError("The document is over the memory limit.");
   const worker = createWorkerClient<QueryOps>(spawnQueryWorker, {
     terminable: true,
   });
@@ -43,21 +36,29 @@ export async function runJsonPath(
 ): Promise<JsonPathRun> {
   const { matches, capped } = await call("query", args, signal);
   const ranges = await index.offsets(matches.map((match) => match.pointer));
-  const hits: SearchHit[] = [];
-  const found: QueryMatch[] = [];
+  const found: { hit: SearchHit; match: QueryMatch }[] = [];
   ranges.forEach((range, at) => {
     // The index and the value come from the same text, so a miss means it changed under us.
     const match = matches[at];
     if (!range || !match) return;
-    hits.push({ ...range, field: "value" });
-    found.push(match);
+    found.push({
+      hit: { ...range, field: "value", pointer: match.pointer },
+      match,
+    });
   });
-  return { hits, matches: found, capped };
+  // Text order, so Enter steps forward through the file: an object lists
+  // integer-like keys first, whatever order the text has them in.
+  found.sort((a, b) => a.hit.byteStart - b.hit.byteStart);
+  return {
+    hits: found.map(({ hit }) => hit),
+    matches: found.map(({ match }) => match),
+    capped,
+  };
 }
 
-/** The matched values as a pretty JSON array, for Copy results and Open as new tab. */
+/** The values at the listed results' pointers as a pretty JSON array, for Copy results and Open as new tab. */
 export function queryValues(
-  args: QueryArgs,
+  args: ValuesArgs,
   signal?: AbortSignal,
 ): Promise<string> {
   return call("values", args, signal);

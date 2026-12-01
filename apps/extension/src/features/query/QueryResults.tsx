@@ -1,8 +1,9 @@
 // The JSONPath results: a details section listing each result's path, and in
 // the side panel a strip under the tree (mockups q1 and q7). Copy results and
-// Open as new tab run the query again in the worker and write the values with
-// the core's lossless serializer, so 79.0 stays 79.0.
-import { useCallback, useState, useSyncExternalStore } from "react";
+// Open as new tab read the listed results' values in a worker and write them
+// with the core's lossless serializer, so 79.0 stays 79.0.
+import { useCallback, useEffect, useState } from "react";
+import { useWidth } from "../../app/ui/use-width";
 import { Button } from "../../app/ui/Button";
 import { indexedFormat } from "../../platform/formats";
 import {
@@ -22,21 +23,34 @@ const indexOf = ({ status }: DocumentModel): DocumentIndex | null =>
 const resultsName = (doc: DocumentModel, query: string) =>
   `${doc.name.replace(/\.[^.]+$/, "")} · ${query}`;
 
-/** Copy results and Open as new tab for the document's current query; each resolves with what to tell the user. */
+/**
+ * The one Copy or Open running per document: a second click replaces it, and
+ * new results, closing the document or leaving the tree end it, so a slow
+ * read never outlives what it was for.
+ */
+const reading = new WeakMap<DocumentIndex, AbortController>();
+
+/** Copy results and Open as new tab for the results listed; each resolves with what to tell the user. */
 export function useResultActions(doc: DocumentModel, index: DocumentIndex) {
   const store = useAppStoreApi();
-  const query = useSearch(index, (state) => state.query.text.trim());
+  const matches = useSearch(index, (state) => state.matches);
+  const ran = useSearch(index, (state) => state.ran ?? "");
   const limitMb = useAppStore((state) => state.materializeLimitMb);
-  const values = useCallback(
-    () =>
-      queryValues({
+  useEffect(() => () => reading.get(index)?.abort(), [index, matches]);
+  const values = useCallback(() => {
+    reading.get(index)?.abort();
+    const controller = new AbortController();
+    reading.set(index, controller);
+    return queryValues(
+      {
         source: doc.source,
         format: indexedFormat(doc.format),
-        query,
+        pointers: matches.map((match) => match.pointer),
         maxBytes: limitMb * MiB,
-      }),
-    [doc.source, doc.format, query, limitMb],
-  );
+      },
+      controller.signal,
+    );
+  }, [index, doc.source, doc.format, matches, limitMb]);
   const copy = useCallback(async () => {
     await navigator.clipboard.writeText(await values());
     return "Results copied.";
@@ -44,13 +58,13 @@ export function useResultActions(doc: DocumentModel, index: DocumentIndex) {
   const open = useCallback(async () => {
     const text = await values();
     store.getState().openDocument({
-      name: resultsName(doc, query),
+      name: resultsName(doc, ran),
       origin: "transform",
       source: new Blob([text], { type: "application/json" }),
       format: "json",
     });
     return "";
-  }, [values, store, doc, query]);
+  }, [values, store, doc, ran]);
   return { copy, open };
 }
 
@@ -70,12 +84,19 @@ function Results({ doc, index, compact = false }: ResultsProps) {
   const jumps = useSearch(index, (state) => state.jumps);
   const { copy, open } = useResultActions(doc, index);
   const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
   if (!jsonPath || phase !== "done") return null;
 
-  const act = (run: () => Promise<string>) =>
-    run().then(setNotice, (error: unknown) =>
-      setNotice(error instanceof Error ? error.message : String(error)),
-    );
+  const act = (run: () => Promise<string>) => {
+    setBusy(true);
+    return run()
+      .then(setNotice, (error: unknown) => {
+        // Replaced or ended on purpose: nothing to say.
+        if (error instanceof Error && error.name === "AbortError") return;
+        setNotice(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => setBusy(false));
+  };
   const total = `${matches.length.toLocaleString("en-US")}${capped ? "+" : ""}`;
   const summary =
     matches.length === 0
@@ -106,8 +127,12 @@ function Results({ doc, index, compact = false }: ResultsProps) {
       )}
       {matches.length > 0 && (
         <div className="details-actions">
-          <Button onClick={() => void act(copy)}>Copy results</Button>
-          <Button onClick={() => void act(open)}>Open as new tab</Button>
+          <Button disabled={busy} onClick={() => void act(copy)}>
+            Copy results
+          </Button>
+          <Button disabled={busy} onClick={() => void act(open)}>
+            Open as new tab
+          </Button>
         </div>
       )}
       <p role="status" className="details-notice muted">
@@ -123,15 +148,19 @@ export function QueryResultsDetails({ doc }: ViewProps) {
   return index ? <Results doc={doc} index={index} /> : null;
 }
 
-function onResize(change: () => void) {
-  addEventListener("resize", change);
-  return () => removeEventListener("resize", change);
+/** The section's heading: "Query results · 3" (mockup q1). */
+export function QueryResultsTitle({ doc }: ViewProps) {
+  const index = indexOf(doc);
+  const total = useSearch(index, ({ matches, capped }) =>
+    matches.length > 0 || capped
+      ? `${matches.length.toLocaleString("en-US")}${capped ? "+" : ""}`
+      : "0",
+  );
+  return <>Query results · {total}</>;
 }
 
-/** Below 640 px, where the shell's details panel becomes an overlay (app/shell/use-width.ts). */
-export function useSidePanel(): boolean {
-  return useSyncExternalStore(onResize, () => innerWidth < 640);
-}
+/** Below 640 px, where the shell's details panel becomes an overlay. */
+export const useSidePanel = (): boolean => useWidth() === "narrow";
 
 /** The side panel has no room for a details column: the results sit under the tree. */
 export function QueryResultsStrip({

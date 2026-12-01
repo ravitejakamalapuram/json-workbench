@@ -43,6 +43,13 @@ const args = (query: string, extra: Partial<QueryArgs> = {}): QueryArgs => ({
   ...extra,
 });
 
+/** Copy and Open read the listed results by pointer, with no query. */
+const withoutQuery = ({ source, format, maxBytes }: QueryArgs) => ({
+  source,
+  format,
+  maxBytes,
+});
+
 describe("runJsonPath", () => {
   it("turns each match into the byte range of its value, as a search hit", async () => {
     const index = await indexOf(ORDER);
@@ -52,8 +59,8 @@ describe("runJsonPath", () => {
       new AbortController().signal,
     );
     expect(run.hits).toEqual([
-      { byteStart: 19, byteEnd: 23, field: "value" },
-      { byteStart: 34, byteEnd: 37, field: "value" },
+      { byteStart: 19, byteEnd: 23, field: "value", pointer: "/items/0/price" },
+      { byteStart: 34, byteEnd: 37, field: "value", pointer: "/items/1/price" },
     ]);
     expect(run.matches.map((match) => match.path)).toEqual([
       "$.items[0].price",
@@ -66,7 +73,7 @@ describe("runJsonPath", () => {
     expect(workers[0]?.terminate).toHaveBeenCalled();
   });
 
-  it("refuses a document above the memory limit without starting a worker", async () => {
+  it("passes on the worker's refusal of a document above the memory limit", async () => {
     const index = await indexOf(ORDER);
     await expect(
       runJsonPath(
@@ -75,7 +82,37 @@ describe("runJsonPath", () => {
         new AbortController().signal,
       ),
     ).rejects.toBeInstanceOf(TooLargeError);
-    expect(spawnQueryWorker).not.toHaveBeenCalled();
+  });
+
+  it("keeps the pointer of each match, so a JSONL document's own root is not its first record", async () => {
+    const text = '{"a":1}\n{"a":2}\n';
+    const doc = await openText(createTestStore(), text, {
+      name: "x.jsonl",
+      format: "jsonl",
+    });
+    if (doc.status.kind !== "ready") throw new Error("Not ready.");
+    const run = await runJsonPath(
+      doc.status.index,
+      args("$", { source: new Blob([text]), format: "jsonl" }),
+      new AbortController().signal,
+    );
+    expect(run.hits.map((hit) => hit.pointer)).toEqual([""]);
+  });
+
+  it("orders hits as the text does, though objects list integer-like keys first", async () => {
+    const text = '{"10":1,"2":2,"a":3}';
+    const index = await indexOf(text);
+    const run = await runJsonPath(
+      index,
+      args("$.*", { source: new Blob([text]) }),
+      new AbortController().signal,
+    );
+    expect(run.hits.map((hit) => hit.pointer)).toEqual(["/10", "/2", "/a"]);
+    expect(run.matches.map((match) => match.path)).toEqual([
+      '$["10"]',
+      '$["2"]',
+      "$.a",
+    ]);
   });
 
   it("ends the worker when the query is cancelled", async () => {
@@ -92,7 +129,24 @@ describe("runJsonPath", () => {
 });
 
 describe("queryValues", () => {
-  it("writes the matched values losslessly", async () => {
-    expect(await queryValues(args("$..price"))).toBe("[\n  79.0,\n  9.5\n]");
+  it("writes the listed results' values losslessly, in the listed order", async () => {
+    const rest = withoutQuery(args(""));
+    expect(
+      await queryValues({
+        ...rest,
+        pointers: ["/items/1/price", "/items/0/price"],
+      }),
+    ).toBe("[\n  9.5,\n  79.0\n]");
+  });
+
+  it("can be cancelled, which ends its worker", async () => {
+    useHandlers({ ...queryHandlers, values: () => new Promise(() => {}) });
+    const controller = new AbortController();
+    const rest = withoutQuery(args(""));
+    const running = queryValues({ ...rest, pointers: [""] }, controller.signal);
+    await vi.waitFor(() => expect(workers).toHaveLength(1));
+    controller.abort();
+    await expect(running).rejects.toMatchObject({ name: "AbortError" });
+    expect(workers[0]?.terminate).toHaveBeenCalled();
   });
 });

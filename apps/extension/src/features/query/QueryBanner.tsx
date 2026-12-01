@@ -35,6 +35,18 @@ export function bannerOf(state: SearchState): Banner {
 const sentence = (message: string) =>
   message.charAt(0).toLowerCase() + message.slice(1);
 
+/** The banner's first line, which the search count also speaks (it is the live region). */
+export function bannerReason(
+  { syntax, tooLarge }: SearchState,
+  limitMb: number,
+): string | null {
+  if (syntax) return `JSONPath: ${sentence(syntax.message)}`;
+  if (!tooLarge) return null;
+  if (tooLarge.reason) return `JSONPath: ${sentence(tooLarge.reason)}`;
+  const [size, limit] = sizeAgainst(tooLarge.bytes, limitMb * MiB);
+  return `JSONPath runs on files up to ${limit}, and this one is ${size}.`;
+}
+
 export function QueryBanner({ index }: { readonly index: DocumentIndex }) {
   const state = useSearch(index, (s) => s);
   const limitMb = useAppStore((s) => s.materializeLimitMb);
@@ -43,9 +55,10 @@ export function QueryBanner({ index }: { readonly index: DocumentIndex }) {
   const banner = bannerOf(state);
   if (!banner) return null;
   const text = state.query.text.trim();
+  const reason = bannerReason(state, limitMb);
 
   if (banner === "syntax" && state.syntax) {
-    const { message, column } = state.syntax;
+    const { column } = state.syntax;
     return (
       <div
         id={QUERY_BANNER_ID}
@@ -53,11 +66,11 @@ export function QueryBanner({ index }: { readonly index: DocumentIndex }) {
         className="query-banner query-banner-error"
       >
         <p>
-          <strong>JSONPath: {sentence(message)}</strong>
+          <strong>{reason}</strong>
         </p>
-        {/* The message names the column; the caret only shows it. */}
+        {/* The message names the column; the caret only shows it, under the box's own text. */}
         <pre data-testid="query-caret" className="mono" aria-hidden="true">
-          {`${text}\n${" ".repeat(column - 1)}^`}
+          {`${state.query.text.trimEnd()}\n${" ".repeat(column - 1)}^`}
         </pre>
         <p>
           Example: <code>{EXAMPLE}</code>
@@ -66,8 +79,7 @@ export function QueryBanner({ index }: { readonly index: DocumentIndex }) {
     );
   }
 
-  if (banner === "tooLarge" && state.tooLarge !== null) {
-    const [size, limit] = sizeAgainst(state.tooLarge, limitMb * MiB);
+  if (banner === "tooLarge") {
     const openSettings = settings && (
       <button
         type="button"
@@ -90,9 +102,7 @@ export function QueryBanner({ index }: { readonly index: DocumentIndex }) {
         className="query-banner query-banner-warn"
       >
         <p>
-          <strong>
-            JSONPath runs on files up to {limit}, and this one is {size}.
-          </strong>
+          <strong>{reason}</strong>
         </p>
         <p>
           {limitMb < MAX_LIMIT_MB ? (
