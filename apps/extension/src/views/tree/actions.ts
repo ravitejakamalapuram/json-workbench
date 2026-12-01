@@ -53,24 +53,27 @@ export const treeActions: readonly Action[] = [
   // Alt and a letter, read from event.code: the mockup's Alt+4 is a mode
   // switch and Alt+$ is Option+Shift+4, which macOS reads as "›". Mod+Shift+C
   // is Chrome's inspect-element shortcut. In a macOS text field Option types
-  // a character instead (actionForKey), so there the buttons and the palette
-  // are the way. Both toggles say so: the palette shows no state.
+  // a character instead (yieldsToMacOption), so there the buttons and the
+  // palette are the way. Both toggles say so: the palette shows no state.
   {
     id: TREE_ACTIONS.jsonPath,
     label: "Turn JSONPath query on or off",
     shortcut: "Alt+J",
+    yieldsToMacOption: true,
     placement: ["palette"],
   },
   {
     id: TREE_ACTIONS.onlyMatches,
     label: "Turn Only matches on or off",
     shortcut: "Alt+O",
+    yieldsToMacOption: true,
     placement: ["palette"],
   },
   {
     id: TREE_ACTIONS.copyResults,
     label: "Copy query results",
     shortcut: "Alt+Shift+C",
+    yieldsToMacOption: true,
     placement: ["palette"],
     when: hasResults,
   },
