@@ -19,6 +19,12 @@ function line(row: SplitRow): string {
 const all = (layout: CompareLayout) =>
   layout.splitRows(0, layout.counts().split);
 
+function changedRow(layout: CompareLayout) {
+  const row = all(layout).find((r) => r.kind === "changed");
+  if (row?.kind !== "changed") throw new Error("no changed row");
+  return row;
+}
+
 describe("CompareLayout split rows", () => {
   it("reads the example with Only changes on, folds where the members are", () => {
     expect(all(example()).map(line)).toEqual([
@@ -225,7 +231,7 @@ describe("CompareLayout unified rows and details", () => {
           parseJsonValue(`{"a":"${"x".repeat(n)}2"}`),
         ),
       );
-      const row = all(layout).find((r) => r.kind === "changed")!;
+      const row = changedRow(layout);
       expect(row.left!.text).not.toBe(row.right!.text);
       expect(row.left!.text).toMatch(/^"…x+1"$/);
       const lines = layout.unifiedRows(0, layout.counts().unified);
@@ -240,8 +246,6 @@ describe("CompareLayout unified rows and details", () => {
     }
     // A short shared start is shown as it is.
     const short = new CompareLayout(compareJson({ a: "ab" }, { a: "ac" }));
-    expect(all(short).find((r) => r.kind === "changed")!.left!.text).toBe(
-      '"ab"',
-    );
+    expect(changedRow(short).left!.text).toBe('"ab"');
   });
 });
