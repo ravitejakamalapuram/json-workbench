@@ -12,6 +12,7 @@ import { useActionList } from "../../app/ui/actions-context";
 import { VirtualList, type VirtualListHandle } from "../../app/ui/VirtualList";
 import { EXPAND_JSON } from "../../features/embedded";
 import { fullText } from "../../features/embedded/full-text";
+import { hiddenText, useOnlyMatches } from "../../features/query/only-matches";
 import type {
   Action,
   DocumentIndex,
@@ -121,6 +122,8 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
   );
 
   useTreeActions(index, model, active);
+  const hidden = useOnlyMatches(index, model);
+  const hiddenNote = hidden ? hiddenText(hidden) : "";
 
   const markers = useMemo(() => {
     const byPointer = new Map<Pointer, Marker[]>();
@@ -238,6 +241,7 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
           onRangeChange={onRange}
         />
       </div>
+      {hiddenNote && <p className="tree-hidden">{hiddenNote}</p>}
     </div>
   );
 }

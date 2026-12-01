@@ -128,3 +128,46 @@ describe("JSONPath in the tree search", () => {
     expect(dollar().getAttribute("aria-pressed")).toBe("true");
   });
 });
+
+describe("Only matches", () => {
+  const rows = () =>
+    screen.getAllByTestId("tree-row").map((row) => row.dataset.pointer);
+  const only = () => screen.getByRole("button", { name: "Only matches" });
+
+  it("hides every branch without a hit and says how much it hid", async () => {
+    const user = userEvent.setup();
+    await showTree();
+    await user.click(dollar());
+    await user.type(search(), literal("$.items[?@.price > 10]"));
+    await waitFor(() => expect(count().textContent).toBe("1 of 2"));
+    expect(only().getAttribute("aria-pressed")).toBe("false");
+    await user.click(only());
+    expect(only().getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() =>
+      expect(rows()).toEqual(["", "/items", "/items/0", "/items/2"]),
+    );
+    expect(
+      screen.getByText("3 keys and 1 item hidden by “Only matches”"),
+    ).toBeDefined();
+    // A hit opens like any row, and its children show.
+    await user.click(only());
+    await waitFor(() => expect(rows()).toContain("/status"));
+    expect(screen.queryByText(/hidden by/)).toBeNull();
+  });
+
+  it("filters text matches too, and turns on and off with its action", async () => {
+    const user = userEvent.setup();
+    await showTree();
+    await user.type(search(), "HD-900");
+    await waitFor(() => expect(count().textContent).toBe("1 of 1"));
+    await run("tree.onlyMatches");
+    await waitFor(() =>
+      expect(rows()).toEqual(["", "/items", "/items/2", "/items/2/sku"]),
+    );
+    expect(
+      screen.getByText("5 keys and 2 items hidden by “Only matches”"),
+    ).toBeDefined();
+    await run("tree.onlyMatches");
+    await waitFor(() => expect(rows()).toContain("/status"));
+  });
+});

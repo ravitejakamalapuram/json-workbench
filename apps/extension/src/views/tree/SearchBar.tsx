@@ -16,6 +16,7 @@ import {
   stepMatch,
   stopSearch,
   toggleJsonPath,
+  toggleOnlyMatches,
   useSearch,
   type SearchState,
 } from "./search";
@@ -188,6 +189,15 @@ export function SearchBar({ index, layout }: SearchBarProps) {
           ))}
         </select>
       )}
+      <button
+        type="button"
+        className="tree-search-option tree-search-chip"
+        aria-pressed={state.onlyMatches}
+        title="Only matches (Alt+O)"
+        onClick={() => toggleOnlyMatches(index)}
+      >
+        Only matches
+      </button>
       {/* One unit, so a narrow row wraps the count with its buttons. */}
       <div className="tree-search-steps">
         <span

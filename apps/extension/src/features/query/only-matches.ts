@@ -1,0 +1,111 @@
+// "Only matches": the tree shows the rows on the way to each search hit and
+// hides the rest. Hits are capped at LIMITS.searchHits, so the visible set is
+// built from their pointers with a few index reads each (pointerAt, locate,
+// node per ancestor), never by walking the document.
+import { useEffect, useState } from "react";
+import type {
+  DocumentIndex,
+  NodeInfo,
+  Pointer,
+  SearchHit,
+} from "../../platform/types";
+import { onlyRows, type HitTrail, type OpenNode } from "../../views/tree/rows";
+import { useSearch } from "../../views/tree/search";
+import { ignoreAbort } from "../../views/tree/tree-model";
+
+/** Children the filter hides: object members and array items, counted apart. */
+export type Hidden = { readonly keys: number; readonly items: number };
+
+type Step = HitTrail[number] & { readonly kind: NodeInfo["kind"] | undefined };
+
+async function trailsOf(
+  index: DocumentIndex,
+  hits: readonly SearchHit[],
+): Promise<{ trails: Step[][]; hidden: Hidden }> {
+  const pointers = new Set(
+    await Promise.all(hits.map((hit) => index.pointerAt(hit.byteStart))),
+  );
+  const nodes = new Map<Pointer, Promise<NodeInfo | null>>();
+  const nodeAt = (pointer: Pointer) => {
+    const known = nodes.get(pointer) ?? index.node(pointer);
+    nodes.set(pointer, known);
+    return known;
+  };
+  const trails = await Promise.all(
+    [...pointers].map(async (pointer) => {
+      const positions = (await index.locate(pointer)) ?? [];
+      // Escaped segments as written, so each ancestor's pointer is a prefix of the hit's.
+      const segments = pointer.split("/").slice(1);
+      return Promise.all(
+        positions.map(async (position, depth): Promise<Step> => {
+          const at =
+            depth === 0 ? "" : `/${segments.slice(0, depth).join("/")}`;
+          const node = await nodeAt(at);
+          return {
+            pointer: at,
+            // A container still being indexed has no count yet; the row says "N+".
+            total: node?.childCount ?? position + 1,
+            final: node?.childCount !== undefined,
+            position,
+            kind: node?.kind,
+          };
+        }),
+      );
+    }),
+  );
+  const shown = new Map<Pointer, { step: Step; positions: Set<number> }>();
+  for (const step of trails.flat()) {
+    const entry = shown.get(step.pointer) ?? { step, positions: new Set() };
+    entry.positions.add(step.position);
+    shown.set(step.pointer, entry);
+  }
+  let keys = 0;
+  let items = 0;
+  for (const { step, positions } of shown.values()) {
+    const gone = step.total - positions.size;
+    if (step.kind === "array") items += gone;
+    else keys += gone;
+  }
+  return { trails, hidden: { keys, items } };
+}
+
+/** Filters the tree while "Only matches" is on and there are hits; resolves what it hid, or null. */
+export function useOnlyMatches(
+  index: DocumentIndex,
+  model: { setOnly(filtered: OpenNode | null): void },
+): Hidden | null {
+  const on = useSearch(index, (state) => state.onlyMatches);
+  const hits = useSearch(index, (state) => state.hits);
+  const [hidden, setHidden] = useState<Hidden | null>(null);
+  useEffect(() => {
+    // No hits: an empty tree would say nothing, so the whole tree shows.
+    if (!on || hits.length === 0) {
+      model.setOnly(null);
+      setHidden(null);
+      return;
+    }
+    let live = true;
+    trailsOf(index, hits).then(({ trails, hidden: counted }) => {
+      if (!live) return;
+      const filtered = onlyRows(index, trails);
+      model.setOnly(filtered);
+      setHidden(filtered ? counted : null);
+    }, ignoreAbort);
+    return () => {
+      live = false;
+    };
+  }, [on, hits, index, model]);
+  return hidden;
+}
+
+const counted = (n: number, noun: string) =>
+  `${n.toLocaleString("en-US")} ${noun}${n === 1 ? "" : "s"}`;
+
+/** "6 keys and 1 item hidden by “Only matches”", or "" when nothing is hidden. */
+export function hiddenText({ keys, items }: Hidden): string {
+  const parts = [
+    ...(keys > 0 ? [counted(keys, "key")] : []),
+    ...(items > 0 ? [counted(items, "item")] : []),
+  ];
+  return parts.length ? `${parts.join(" and ")} hidden by “Only matches”` : "";
+}
