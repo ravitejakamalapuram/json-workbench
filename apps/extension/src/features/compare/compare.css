@@ -237,6 +237,35 @@
   outline-offset: -2px;
 }
 
+/* The list keeps focus while its active row is scrolled away; the rows show it. */
+.compare-list:focus {
+  outline: none;
+}
+
+/* The two documents over the columns (c2). */
+.compare-heads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  font: var(--type-label);
+  color: var(--ink-muted);
+}
+
+.compare-head {
+  overflow: hidden;
+  padding-left: var(--space-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The base .kbd chip is --raised, the same white as --on-accent text in the
+   light theme, so inside the primary button it is drawn in the button's own colour. */
+.button-primary .kbd {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+}
+
 .compare-cell {
   display: flex;
   align-items: center;

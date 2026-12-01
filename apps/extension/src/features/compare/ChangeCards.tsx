@@ -1,15 +1,15 @@
 // The narrow layout (c6): one card per change, the path over the old and new
 // value. A card is two or three 28 px rows drawn as one box, so VirtualList
 // is used unchanged; the path row is the focusable item and reads the card.
-import { useEffect, useRef, type KeyboardEvent } from "react";
-import { VirtualList, type VirtualListHandle } from "../../app/ui/VirtualList";
+import type { KeyboardEvent } from "react";
+import { VirtualList } from "../../app/ui/VirtualList";
 import type { UnifiedRow } from "./rows";
 import { MARKS } from "./speak";
+import { useListFocus } from "./use-list-focus";
 import type { ResultNav } from "./use-result";
 
 type ChangeCardsProps = {
   readonly nav: ResultNav;
-  readonly onEscape: () => void;
 };
 
 const MOST = 80;
@@ -18,20 +18,15 @@ const spoken = (text: string) => {
   return bare.length > MOST ? `${bare.slice(0, MOST)}…` : bare;
 };
 
-export function ChangeCards({ nav, onEscape }: ChangeCardsProps) {
-  const list = useRef<VirtualListHandle>(null);
-  const focused = useRef<HTMLDivElement>(null);
+export function ChangeCards({ nav }: ChangeCardsProps) {
   const { pages, row: activeRow, counts } = nav;
   const rowAt = (index: number) => pages.rowAt(index) as UnifiedRow | undefined;
   const activeChange = rowAt(activeRow)?.change;
-
-  useEffect(() => {
-    if (nav.focus === 0) return;
-    list.current?.scrollToIndex(activeRow);
-    requestAnimationFrame(() =>
-      focused.current?.focus({ preventScroll: true }),
-    );
-  }, [nav.focus, activeRow]);
+  // Only a card's path row is focusable.
+  const { box, list, focused, onRange, stopAt } = useListFocus(
+    nav,
+    (index) => rowAt(index)?.kind === "path",
+  );
 
   /** "changed, $.status, paid to refunded", from the card's rows. */
   function label(
@@ -59,16 +54,15 @@ export function ChangeCards({ nav, onEscape }: ChangeCardsProps) {
     } else if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
       nav.goToChange(event.key === "Home" ? 0 : nav.total - 1);
-    } else if (event.key === "Escape" && !event.defaultPrevented) {
-      event.preventDefault();
-      onEscape();
     }
   }
 
   return (
     <div
+      ref={box}
       className="compare-list"
       data-testid="compare-cards"
+      tabIndex={-1}
       onKeyDown={onKeyDown}
     >
       <VirtualList
@@ -76,7 +70,7 @@ export function ChangeCards({ nav, onEscape }: ChangeCardsProps) {
         count={counts.unified}
         role="list"
         aria-label="Changes"
-        onRangeChange={pages.onRangeChange}
+        onRangeChange={onRange}
         renderRow={(index) => {
           const row = rowAt(index);
           if (!row) return <div className="compare-card-line muted">…</div>;
@@ -88,7 +82,7 @@ export function ChangeCards({ nav, onEscape }: ChangeCardsProps) {
                 role="listitem"
                 className="compare-card-line compare-card-path"
                 data-active={current ? "" : undefined}
-                tabIndex={active ? 0 : -1}
+                tabIndex={index === stopAt ? 0 : -1}
                 ref={active ? focused : undefined}
                 aria-label={label(index, row)}
                 onClick={() => nav.moveTo(index, false)}

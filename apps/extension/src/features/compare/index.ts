@@ -53,6 +53,10 @@ export const compareActions: readonly Action[] = [
     id: COMPARE_ACTIONS.editInputs,
     label: "Edit inputs",
     placement: ["palette"],
+    // From the result and the identical state alike, so it is the store's.
+    when: ({ state }) =>
+      state.mode === "compare" && state.compareStatus.kind === "done",
+    run: ({ state }) => state.resetCompare(),
   },
   {
     id: COMPARE_ACTIONS.swap,

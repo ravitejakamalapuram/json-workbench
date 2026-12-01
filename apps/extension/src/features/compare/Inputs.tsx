@@ -55,12 +55,19 @@ export function Inputs() {
   const status = useAppStore((s) => s.compareStatus);
   const limitMb = useAppStore((s) => s.materializeLimitMb);
   const fileInput = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
 
-  // Left defaults to the open document; it is kept by id, so opening a file
-  // for the right side does not move it.
+  // Left defaults to the open document when Compare opens with it empty, or
+  // when its document closes; it is kept by id, so opening a file for the
+  // right side does not move it. Not on every empty left: Swap sides with an
+  // empty right box would refill it and leave the same document on both sides.
+  const entered = useRef(false);
   useEffect(() => {
-    if (left.kind === "text" && left.text !== "") return;
-    if (docOf(left, docs) || !activeDocId) return;
+    const first = !entered.current;
+    entered.current = true;
+    const closed = left.kind === "doc" && !docOf(left, docs);
+    const empty = left.kind === "text" && left.text === "";
+    if (!activeDocId || !(closed || (first && empty))) return;
     store
       .getState()
       .setCompareSide("left", { kind: "doc", docId: activeDocId, pointer: "" });
@@ -120,8 +127,23 @@ export function Inputs() {
   };
   const loadError = status.kind === "error" ? status : null;
 
+  // Back from a result, or once Compare turned into Cancel, the element that
+  // had focus is gone: give it to the right box, or to Cancel while running,
+  // so Escape and typing still reach Compare.
+  useEffect(() => {
+    const now = document.activeElement;
+    if (now !== null && now !== document.body) return;
+    const find = (selector: string) =>
+      box.current?.querySelector<HTMLElement>(selector);
+    (running
+      ? find('[data-testid="compare-cancel"]')
+      : (find('[data-testid="compare-right"] textarea') ??
+        find('[data-testid="compare-right"] select'))
+    )?.focus();
+  }, [running]);
+
   return (
-    <div className="compare-inputs">
+    <div className="compare-inputs" ref={box}>
       <div className="compare-toolbar">
         <h2 id="compare-title" className="compare-title">
           Compare
@@ -138,7 +160,10 @@ export function Inputs() {
             <span role="status" className="muted">
               {PHASES[status.phase ?? "left"]}
             </span>
-            <Button onClick={() => store.getState().cancelCompare()}>
+            <Button
+              data-testid="compare-cancel"
+              onClick={() => store.getState().cancelCompare()}
+            >
               Cancel
             </Button>
           </>

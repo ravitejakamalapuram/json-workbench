@@ -50,6 +50,22 @@ describe("Compare inputs (c1)", () => {
     );
   });
 
+  it("swaps with an empty right box and back, without refilling the left", async () => {
+    const { user } = await renderCompare({ docs: [["orders.json", LEFT]] });
+    expect(await left().findByText("Valid")).toBeDefined();
+    const swap = screen.getByRole("button", { name: "Swap sides" });
+    await user.click(swap);
+    expect(
+      (right().getByLabelText("Right source") as HTMLSelectElement).value,
+    ).not.toBe("text");
+    expect(left().getByLabelText("Left JSON")).toBeDefined();
+    await user.click(swap);
+    expect(
+      (left().getByLabelText("Left source") as HTMLSelectElement).value,
+    ).not.toBe("text");
+    expect(rightBox().value).toBe("");
+  });
+
   it("offers the most recent other tab for the right side", async () => {
     const { user, store } = await renderCompare({
       docs: [

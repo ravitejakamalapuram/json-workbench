@@ -8,6 +8,8 @@ import { MARKS, rowLabel } from "./speak";
 type SplitRowProps = {
   readonly row: SplitRow | undefined;
   readonly active: boolean;
+  /** The list's one tab stop: the active row, or a stand-in while it is scrolled away. */
+  readonly tabStop: boolean;
   readonly focusRef: Ref<HTMLDivElement> | undefined;
   readonly onSelect: () => void;
   readonly onToggle: () => void;
@@ -56,6 +58,7 @@ function Cell({
 export function SplitRowView({
   row,
   active,
+  tabStop,
   focusRef,
   onSelect,
   onToggle,
@@ -64,7 +67,7 @@ export function SplitRowView({
     role: "treeitem",
     className: "compare-row",
     "aria-selected": active,
-    tabIndex: active ? 0 : -1,
+    tabIndex: tabStop ? 0 : -1,
     ref: active ? focusRef : undefined,
     "data-active": active ? "" : undefined,
   } as const;

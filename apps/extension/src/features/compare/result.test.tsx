@@ -9,8 +9,9 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEFT, RIGHT } from "./fixtures";
-import { renderCompare, spawnFake } from "./test-setup";
+import { fake, renderCompare, spawnFake } from "./test-setup";
 import { compareView, INITIAL } from "./view-state";
+import { compareActions } from "./index";
 
 vi.mock("./spawn", () => ({ spawnCompareWorker: () => spawnFake() }));
 vi.mock("../../store/compare-spawn", () => ({
@@ -22,7 +23,11 @@ afterEach(() => {
   compareView.setState(INITIAL);
 });
 
-async function compared(left = LEFT, right = RIGHT, width = 1000) {
+async function compared(
+  left = LEFT,
+  right = RIGHT,
+  width: number | null = 1000,
+) {
   const app = await renderCompare({ docs: [["orders.json", left]], width });
   act(() =>
     app.store.getState().setCompareSide("right", { kind: "text", text: right }),
@@ -254,6 +259,25 @@ describe("Compare result, identical (c3)", () => {
   );
 });
 
+describe("Compare result, identical (c3), keys", () => {
+  it("focuses Edit inputs and goes back with Escape or the palette action", async () => {
+    const { user, store } = await compared('{"a":1}', '{"a":1}');
+    await screen.findByText("The two documents have the same 2 values.");
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe("Edit inputs"),
+    );
+    await user.keyboard("{Escape}");
+    expect(store.getState().compareStatus.kind).toBe("idle");
+    await act(() => store.getState().runCompare());
+    await screen.findByText("The two documents have the same 2 values.");
+    const action = compareActions.find((a) => a.id === "compare.editInputs")!;
+    const ctx = { state: store.getState(), doc: undefined, node: undefined };
+    expect(action.when?.(ctx)).toBe(true);
+    await act(() => action.run?.(ctx));
+    expect(store.getState().compareStatus.kind).toBe("idle");
+  });
+});
+
 describe("Compare result, side panel (c6)", () => {
   it("lists one card per change under 720 px, with the same keys", async () => {
     const { user } = await compared(LEFT, RIGHT, 400);
@@ -292,5 +316,169 @@ describe("Compare result, side panel (c6)", () => {
       ),
     );
     expect(details().getByRole("button", { name: "Copy left" })).toBeDefined();
+    // No column heads here, so the status line names the sides.
+    expect(screen.getByText("orders.json ↔ Pasted text")).toBeDefined();
+  });
+});
+
+/** 2,000 members, three of them changed: k0005, k1000 and k1990. */
+function wide(): [string, string] {
+  const members = (changed: boolean) =>
+    Array.from({ length: 2_000 }, (_, i) => {
+      const key = `k${String(i).padStart(4, "0")}`;
+      const edited = changed && [5, 1_000, 1_990].includes(i);
+      return `"${key}":${edited ? 1 : i}`;
+    }).join(",");
+  return [`{${members(false)}}`, `{${members(true)}}`];
+}
+
+const list = () => screen.getByTestId("compare-rows");
+const vlist = () => list().querySelector<HTMLElement>(".vlist")!;
+
+describe("Compare result, focus and keys", () => {
+  it("starts on the first change when Compare's box is measured, not given", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+    try {
+      await compared(LEFT, RIGHT, null);
+      await waitFor(() =>
+        expect(within(summary()).getByText("Change 1 of 5")).toBeDefined(),
+      );
+      expect(await details().findByText("$.status")).toBeDefined();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("takes focus on the first change, so Escape works without a click", async () => {
+    const { user, store } = await compared();
+    const status = await screen.findByRole("treeitem", {
+      name: "changed, status, paid to refunded",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(status));
+    await user.keyboard("{Escape}");
+    expect(store.getState().compareStatus.kind).toBe("idle");
+    // Back on the inputs, focus is on the right box, not lost.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText("Right JSON")),
+    );
+  });
+
+  it("goes back with Escape from the result bar too", async () => {
+    const { user, store } = await compared();
+    await screen.findByRole("treeitem", {
+      name: "changed, status, paid to refunded",
+    });
+    within(summary()).getByRole("button", { name: "Only changes" }).focus();
+    await user.keyboard("{Escape}");
+    expect(store.getState().compareStatus.kind).toBe("idle");
+  });
+
+  it("cancels a run in flight with Escape", async () => {
+    const { user, store } = await renderCompare({
+      docs: [["orders.json", LEFT]],
+    });
+    act(() =>
+      store.getState().setCompareSide("right", { kind: "text", text: RIGHT }),
+    );
+    const run = screen.getByTestId("compare-run") as HTMLButtonElement;
+    await waitFor(() => expect(run.disabled).toBe(false));
+    fake.hangRun = true;
+    await user.click(run);
+    fake.hangRun = false;
+    await screen.findByText("Loading left…");
+    // The Compare button became Cancel, which takes the focus it had.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Cancel" }),
+      ),
+    );
+    await user.keyboard("{Escape}");
+    expect(store.getState().compareStatus.kind).toBe("idle");
+  });
+
+  it("scrolls the active change in when Only changes turns off", async () => {
+    const [left, right] = wide();
+    const { user } = await compared(left, right);
+    const second = await screen.findByRole("treeitem", {
+      name: "changed, k1000, 1000 to 1",
+    });
+    await user.click(second);
+    await waitFor(() =>
+      expect(within(summary()).getByText("Change 2 of 3")).toBeDefined(),
+    );
+    await user.click(
+      within(summary()).getByRole("button", { name: "Only changes" }),
+    );
+    await waitFor(() =>
+      expect(
+        rowNamed("changed, k1000, 1000 to 1").hasAttribute("data-active"),
+      ).toBe(true),
+    );
+    expect(within(summary()).getByText("Change 2 of 3")).toBeDefined();
+    // The chip keeps focus: turning Only changes off is not a step.
+    expect(document.activeElement?.textContent).toContain("Only changes");
+  });
+
+  it("keeps a tab stop and the keys when the active row scrolls away", async () => {
+    const [left, right] = wide();
+    const { user, store } = await compared(left, right);
+    await screen.findByRole("treeitem", { name: "changed, k0005, 5 to 1" });
+    fireEvent.keyDown(window, { key: "ø", code: "KeyO", altKey: true });
+    await screen.findByRole("treeitem", { name: "unchanged, k0000, 0" });
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("aria-label")).toBe(
+        "changed, k1990, 1990 to 1",
+      ),
+    );
+    act(() => {
+      vlist().scrollTop = 0;
+      fireEvent.scroll(vlist());
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("treeitem", { name: "changed, k1990, 1990 to 1" }),
+      ).toBeNull(),
+    );
+    expect(
+      list().querySelectorAll('[role="treeitem"][tabindex="0"]'),
+    ).toHaveLength(1);
+    expect(list().contains(document.activeElement)).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(store.getState().compareStatus.kind).toBe("idle");
+  });
+
+  it("names the two documents over the columns", async () => {
+    await compared();
+    await screen.findByRole("treeitem", {
+      name: "changed, status, paid to refunded",
+    });
+    expect(
+      screen.getByRole("tree", {
+        name: "Differences, orders.json on the left, Pasted text on the right",
+      }),
+    ).toBeDefined();
+    const header = list().querySelector(".vlist-header");
+    expect(header?.textContent).toBe("orders.jsonPasted text");
+  });
+
+  it("shows a banner when a compared document changed since, and compares again", async () => {
+    const { user, store } = await compared();
+    await screen.findByRole("treeitem", {
+      name: "changed, status, paid to refunded",
+    });
+    const doc = store.getState().docs[0]!;
+    act(() => store.getState().editDocument(doc.id, RIGHT));
+    await waitFor(() =>
+      expect(store.getState().docs[0]!.status.kind).toBe("ready"),
+    );
+    const banner = await screen.findByText(
+      "orders.json changed since this comparison.",
+    );
+    expect(banner).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Compare again" }));
+    await waitFor(() =>
+      expect(within(summary()).getByText("No differences")).toBeDefined(),
+    );
   });
 });

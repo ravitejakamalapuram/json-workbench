@@ -75,13 +75,21 @@ export function useResult(
     [session, layout, settle, total],
   );
 
-  // A new session starts on its first change, with Only changes on.
+  // A new session starts on its first change, with Only changes on, and
+  // takes focus: the inputs that had it are gone. The change is set before
+  // the worker answers, so a layout flip in between (the first render is
+  // unmeasured, so unified) locates it in the new layout too.
   useEffect(() => {
     if (compareView.getState().session === session) return;
-    compareView.setState({ ...INITIAL, session, counts: result.rows });
+    compareView.setState({
+      ...INITIAL,
+      session,
+      counts: result.rows,
+      change: total > 0 ? 0 : null,
+    });
     if (total > 0)
       void session.locate(0, layout).then((moved) => {
-        if (compareView.getState().session === session) settle(moved, 0, false);
+        if (compareView.getState().session === session) settle(moved, 0, true);
       });
     // The layout is read once here; flips are handled below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -167,7 +175,8 @@ export function useResult(
     counts,
     row,
     active,
-    change: changeOf(active),
+    // While the active row's page loads, the remembered change keeps the bar and details.
+    change: active === undefined && mine ? view.change : changeOf(active),
     total,
     onlyChanges: mine ? view.onlyChanges : true,
     focus: view.focus,

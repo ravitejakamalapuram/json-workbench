@@ -1,15 +1,17 @@
 // The side-by-side list (c2): one VirtualList whose rows each draw a left and
-// a right cell. The arrow keys follow the tree's rules; Escape goes back to
-// the inputs.
-import { useEffect, useRef, type KeyboardEvent } from "react";
-import { VirtualList, type VirtualListHandle } from "../../app/ui/VirtualList";
+// a right cell. The arrow keys follow the tree's rules; Escape (back to the
+// inputs) is handled by CompareMode for the whole page.
+import type { KeyboardEvent } from "react";
+import { VirtualList } from "../../app/ui/VirtualList";
 import { SplitRowView } from "./SplitRow";
 import type { SplitRow } from "./rows";
+import { useListFocus } from "./use-list-focus";
 import type { ResultNav } from "./use-result";
 
 type DiffListProps = {
   readonly nav: ResultNav;
-  readonly onEscape: () => void;
+  /** The two documents, named over their columns. */
+  readonly names: { readonly left: string; readonly right: string };
 };
 
 const PAGE_ROWS = 10;
@@ -20,20 +22,10 @@ const closedHeader = (row: SplitRow | undefined) =>
 const openHeader = (row: SplitRow | undefined) =>
   (row?.kind === "nested" || row?.kind === "fold") && row.open;
 
-export function DiffList({ nav, onEscape }: DiffListProps) {
-  const list = useRef<VirtualListHandle>(null);
-  const focused = useRef<HTMLDivElement>(null);
+export function DiffList({ nav, names }: DiffListProps) {
   const { pages, row: activeRow, counts } = nav;
   const rowAt = (index: number) => pages.rowAt(index) as SplitRow | undefined;
-
-  // Scroll the active row in and focus it when a key or a step asked for it.
-  useEffect(() => {
-    if (nav.focus === 0) return;
-    list.current?.scrollToIndex(activeRow);
-    requestAnimationFrame(() =>
-      focused.current?.focus({ preventScroll: true }),
-    );
-  }, [nav.focus, activeRow]);
+  const { box, list, focused, onRange, stopAt } = useListFocus(nav);
 
   /** The nearest row above at a lower depth: a member's container or its run's header. */
   function parentOf(index: number): number | null {
@@ -92,29 +84,34 @@ export function DiffList({ nav, onEscape }: DiffListProps) {
           nav.setFold(row, !row.open);
         }
         return;
-      case "Escape":
-        if (event.defaultPrevented) return;
-        event.preventDefault();
-        onEscape();
     }
   }
 
   return (
     <div
+      ref={box}
       className="compare-list"
       data-testid="compare-rows"
+      tabIndex={-1}
       onKeyDown={onKeyDown}
     >
       <VirtualList
         ref={list}
         count={counts.split}
         role="tree"
-        aria-label="Differences, left and right"
-        onRangeChange={pages.onRangeChange}
+        aria-label={`Differences, ${names.left} on the left, ${names.right} on the right`}
+        header={
+          <div className="compare-heads" aria-hidden="true">
+            <span className="compare-head">{names.left}</span>
+            <span className="compare-head">{names.right}</span>
+          </div>
+        }
+        onRangeChange={onRange}
         renderRow={(index) => (
           <SplitRowView
             row={rowAt(index)}
             active={index === activeRow}
+            tabStop={index === stopAt}
             focusRef={focused}
             onSelect={() => nav.moveTo(index, false)}
             onToggle={() => {

@@ -11,6 +11,7 @@ import {
 import { useActionHandler } from "../../app/ui/action-handlers";
 import { Button } from "../../app/ui/Button";
 import { useAppStore, useAppStoreApi } from "../../store";
+import type { DocId } from "../../platform/types";
 import type { CompareStatus } from "../../store/compare";
 import { COMPARE_ACTIONS } from "./action-ids";
 import { ChangeCards } from "./ChangeCards";
@@ -43,6 +44,14 @@ function useBoxWidth(box: React.RefObject<HTMLDivElement | null>): number {
 
 type Done = Extract<CompareStatus, { kind: "done" }>;
 
+/** Each side's name: its document's, or "Pasted text". */
+function useNames(status: Done): { left: string; right: string } {
+  const docs = useAppStore((state) => state.docs);
+  const name = (id: DocId | undefined) =>
+    (id !== undefined && docs.find((d) => d.id === id)?.name) || "Pasted text";
+  return { left: name(status.docs.left), right: name(status.docs.right) };
+}
+
 /** The compared document that changed since, by name; null when none did. */
 function useStale(status: Done): string | null {
   const docs = useAppStore((state) => state.docs);
@@ -61,6 +70,7 @@ export function Result({ status }: { readonly status: Done }) {
   const layout = narrow ? "unified" : "split";
   const nav = useResult(status.session, status.result, layout);
   const stale = useStale(status);
+  const names = useNames(status);
 
   const edit = useCallback(() => store.getState().resetCompare(), [store]);
   const copyPatch = useCallback(async () => {
@@ -81,7 +91,6 @@ export function Result({ status }: { readonly status: Done }) {
   const previous = useCallback(() => nav.step(-1), [nav]);
   useActionHandler(COMPARE_ACTIONS.nextChange, next);
   useActionHandler(COMPARE_ACTIONS.previousChange, previous);
-  useActionHandler(COMPARE_ACTIONS.editInputs, edit);
   useActionHandler(COMPARE_ACTIONS.copyPatch, copyPatch);
   // Only changes has no meaning in the unified list, which shows changes only.
   useActionHandler(
@@ -110,7 +119,7 @@ export function Result({ status }: { readonly status: Done }) {
       <div className="compare-body">
         {narrow ? (
           <>
-            <ChangeCards nav={nav} onEscape={edit} />
+            <ChangeCards nav={nav} />
             <ChangeDetails
               session={status.session}
               change={nav.change}
@@ -121,7 +130,7 @@ export function Result({ status }: { readonly status: Done }) {
           </>
         ) : (
           <>
-            <DiffList nav={nav} onEscape={edit} />
+            <DiffList nav={nav} names={names} />
             <ChangeDetails
               session={status.session}
               change={nav.change}
@@ -133,8 +142,16 @@ export function Result({ status }: { readonly status: Done }) {
         )}
       </div>
       <footer className="compare-status">
-        {nav.total.toLocaleString("en-US")} change{nav.total === 1 ? "" : "s"} ·
-        key order ignored · array items matched in order
+        {narrow ? (
+          // The cards have no column heads, so the line names the sides (c6).
+          `${names.left} ↔ ${names.right}`
+        ) : (
+          <>
+            {nav.total.toLocaleString("en-US")} change
+            {nav.total === 1 ? "" : "s"} · key order ignored · array items
+            matched in order
+          </>
+        )}
       </footer>
       <div
         role="status"

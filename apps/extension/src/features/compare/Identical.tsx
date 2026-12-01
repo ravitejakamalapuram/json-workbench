@@ -1,5 +1,6 @@
 // No differences (c3): what was compared, so "no differences" can be trusted,
 // and why a text diff might still disagree.
+import { useEffect, useRef } from "react";
 import { Button } from "../../app/ui/Button";
 import type { RunResult } from "./rows";
 
@@ -18,8 +19,17 @@ export function Identical({
   readonly onEdit: () => void;
 }) {
   const values = result.values.left;
+  const box = useRef<HTMLDivElement>(null);
+  // The inputs that had focus are gone; the way back takes it.
+  useEffect(() => {
+    const now = document.activeElement;
+    if (now === null || now === document.body)
+      box.current
+        ?.querySelector<HTMLButtonElement>(".compare-identical button")
+        ?.focus();
+  }, []);
   return (
-    <div className="compare-result">
+    <div className="compare-result" ref={box}>
       <div className="compare-bar" data-testid="compare-summary">
         <span className="compare-pill" data-kind="same">
           <span aria-hidden="true">=</span> No differences

@@ -29,7 +29,8 @@ export async function renderCompare({
   width = 1000,
   docs = [["orders.json", "{}"]],
 }: {
-  readonly width?: number;
+  /** null measures Compare's box as the extension does. */
+  readonly width?: number | null;
   readonly docs?: readonly (readonly [string, string])[];
 } = {}) {
   const store: AppStore = createTestStore();
@@ -39,9 +40,13 @@ export async function renderCompare({
   store.getState().setMode("compare");
   const user = userEvent.setup();
   const app = renderWithStore(
-    <CompareWidthContext.Provider value={width}>
+    width === null ? (
       <Shell />
-    </CompareWidthContext.Provider>,
+    ) : (
+      <CompareWidthContext.Provider value={width}>
+        <Shell />
+      </CompareWidthContext.Provider>
+    ),
     { store },
   );
   // The mode is a lazy chunk.
