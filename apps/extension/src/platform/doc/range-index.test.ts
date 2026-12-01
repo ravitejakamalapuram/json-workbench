@@ -228,6 +228,26 @@ describe("range index", () => {
     expect(source.reads).toBeLessThan(100 * 1024);
   });
 
+  it("resolves a pointer it resolved before without reading the file again", async () => {
+    // Only matches asks for the place of every search hit after the search
+    // found them: up to 1,000 rows deep in a big array, each a scan from a
+    // checkpoint, which took seconds in Chrome before they were remembered.
+    const rows = Array.from(
+      { length: 3000 },
+      (_, id) => `{"id":${id},"s":"ok"}`,
+    );
+    const source = new CountingBlob([bytesOf(`{"data":[${rows.join(",")}]}`)]);
+    const index = new RangeIndex(source, "json");
+    await index.build();
+    const hits = ["/data/2999/s", "/data/1500/s"];
+    const ranges = await index.offsets(hits);
+    source.reads = 0;
+    expect(await index.offsets(hits)).toEqual(ranges);
+    expect(await index.locate("/data/2999/s")).toEqual([0, 2999, 1]);
+    expect(await index.locate("/data/1500")).toEqual([0, 1500]);
+    expect(source.reads).toBe(0);
+  });
+
   it("finishes with a final total once the pass completes", async () => {
     const index = new RangeIndex(
       new Blob([bytesOf(`[${numbers(100)}]`)]),

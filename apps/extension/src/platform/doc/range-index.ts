@@ -24,6 +24,7 @@ import {
   type SearchHit,
   type SearchQuery,
   type SearchSummary,
+  LIMITS,
   MiB,
 } from "../types";
 import { ByteScanner, type ScanIssue } from "./byte-scan";
@@ -82,6 +83,9 @@ type Parent = {
   readonly end: number;
 };
 
+/** Resolved pointers kept: a search's hits, their parents and some to spare. */
+const RESOLVED_KEPT = 4 * LIMITS.searchHits;
+
 type Resolved = {
   readonly item: Item;
   /** The keys from the root: the pointer's segments, decoded. */
@@ -99,6 +103,7 @@ export class RangeIndex implements DocumentIndex {
   /** Bytes the pass has scanned. */
   #frontier = 0;
   #final = false;
+  readonly #resolved = new Map<Pointer, Resolved>();
   #disposed = false;
   /** The pass has stopped, whichever way it ended: nothing more will be scanned. */
   #ended = false;
@@ -379,11 +384,22 @@ export class RangeIndex implements DocumentIndex {
   async #resolve(pointer: Pointer): Promise<Resolved | null> {
     await this.#firstRows;
     if (pointer !== "" && !pointer.startsWith("/")) return null;
+    const known = this.#resolved.get(pointer);
+    if (known) return known;
     let item = await this.#rootItem();
     if (!item) return null;
     const keys: (string | number)[] = [];
     const positions: number[] = [];
+    let prefix = "";
     for (const raw of pointer === "" ? [] : pointer.slice(1).split("/")) {
+      prefix += `/${raw}`;
+      const seen = this.#resolved.get(prefix);
+      if (seen) {
+        ({ item } = seen);
+        keys.splice(0, keys.length, ...seen.keys);
+        positions.splice(0, positions.length, ...seen.positions);
+        continue;
+      }
       const parent = this.#parentOf(item, keys.length);
       const child = parent
         ? await this.#child(parent, decodeJsonPointerSegment(raw))
@@ -392,8 +408,27 @@ export class RangeIndex implements DocumentIndex {
       keys.push(child.key);
       positions.push(child.index);
       item = child;
+      this.#remember(prefix, {
+        item,
+        keys: [...keys],
+        positions: [...positions],
+      });
     }
     return { item, keys, positions };
+  }
+
+  /**
+   * Keeps what a pointer resolved to once the pass is complete, when nothing
+   * about an item can change any more. Only matches asks again for every
+   * search hit the search just placed (up to LIMITS.searchHits, with their
+   * ancestors), and each fresh answer is a scan from a checkpoint: seconds
+   * in Chrome for 1,000 hits in a big array.
+   */
+  #remember(pointer: Pointer, resolved: Resolved): void {
+    if (!this.#final) return;
+    // Bounded: a new set of hits replaces the old one.
+    if (this.#resolved.size >= RESOLVED_KEPT) this.#resolved.clear();
+    this.#resolved.set(pointer, resolved);
   }
 
   /**
