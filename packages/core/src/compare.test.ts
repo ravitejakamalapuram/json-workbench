@@ -123,6 +123,15 @@ describe("compareJson semantics", () => {
     ]);
   });
 
+  it("orders many right-only members in linear time", () => {
+    const right: Record<string, number> = { a: 1 };
+    for (let k = 0; k < 200_000; k += 1) right[`k${k}`] = k;
+    const started = performance.now();
+    const result = compareJson({ a: 1 }, right);
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(result.summary.added).toBe(200_000);
+  });
+
   it("orders members by the left side, placing right-only names after their right neighbour", () => {
     expect(
       shape(nested(cmp('{"a":1,"c":1}', '{"a":2,"b":1,"c":2}').root).children),
@@ -326,6 +335,76 @@ describe("alignArrays", () => {
     expect(
       compareJson([1, 2], [1, 3], { hash: () => 7, dpCells: 0 }).root,
     ).not.toBeNull();
+  });
+
+  it("prefers exact matches over any number of similar pairs", () => {
+    const record = (id: number, fields: number) =>
+      Object.fromEntries([
+        ["id", id],
+        ...Array.from({ length: fields }, (_, k) => [`f${k}`, "x"]),
+      ]);
+    // A window of records shifted by one: one removed, the rest unchanged, one added.
+    for (const [n, fields] of [
+      [2, 2],
+      [9, 9],
+      [15, 19],
+    ] as const) {
+      const left = Array.from({ length: n }, (_, i) => record(i, fields));
+      const right = Array.from({ length: n }, (_, i) => record(i + 1, fields));
+      expect(changes(compareJson(left, right))).toEqual([
+        "removed /0",
+        `added /${n - 1}`,
+      ]);
+    }
+  });
+
+  it("anchors edited records on a unique member above the table cap", () => {
+    for (const n of [257, 1_000]) {
+      const left = Array.from({ length: n }, (_, i) => ({
+        id: i,
+        name: `n${i}`,
+        email: `e${i}@x`,
+        active: true,
+        updatedAt: "old",
+      }));
+      const right = [
+        { id: -1, name: "new", email: "new@x", active: true, updatedAt: "new" },
+        ...left.map((record) => ({ ...record, updatedAt: "new" })),
+      ];
+      const result = compareJson(left, right);
+      expect(result.summary).toEqual({ changed: n, added: 1, removed: 0 });
+      expect(changes(result)[0]).toBe("added /0");
+      expect(changes(result)[1]).toBe("changed /1/updatedAt");
+    }
+  });
+
+  it("caps the table work per array and anchors the rest", () => {
+    // Every 50th record unchanged, the others edited, one inserted: many small regions.
+    const left = Array.from({ length: 2_000 }, (_, i) => ({
+      id: i,
+      v: "a",
+      w: i % 50 === 0 ? "same" : "old",
+    }));
+    const right = left.map((record) =>
+      record.w === "same" ? record : { ...record, w: "new" },
+    );
+    right.splice(1_000, 0, { id: -1, v: "b", w: "z" });
+    const result = compareJson(left, right, { dpBudget: 0 });
+    expect(result.summary).toEqual({ changed: 1_960, added: 1, removed: 0 });
+    expect(applyJsonPatch(left, comparisonToPatch(result))).toEqual(right);
+    // Wide records between sparse anchors: a table per region took seconds.
+    const wide = (i: number, v: string) =>
+      Object.fromEntries([
+        ["id", i],
+        ["v", v],
+        ...Array.from({ length: 60 }, (_, k) => [`f${k}`, k]),
+      ]);
+    const many = Array.from({ length: 10_000 }, (_, i) => wide(i, "a"));
+    const edited = many.map((record, i) => (i % 250 ? wide(i, "b") : record));
+    const started = performance.now();
+    const ops = alignArrays(many, edited, { dpBudget: 0 });
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(ops.filter((op) => op.kind === "pair")).toHaveLength(9_960);
   });
 
   it("handles empty arrays", () => {

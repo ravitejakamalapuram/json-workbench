@@ -94,12 +94,20 @@ function memberOrder(left: JsonObject, right: JsonObject): string[] {
           : anchorOf.get(previous)!;
     anchorOf.set(key, anchor);
     if (anchor === null) head.push(key);
-    else following.set(anchor, [...(following.get(anchor) ?? []), key]);
+    else {
+      // Append in place: copying the list per key made this quadratic.
+      const list = following.get(anchor);
+      if (list) list.push(key);
+      else following.set(anchor, [key]);
+    }
     previous = key;
   }
   const order = [...head];
-  for (const key of Object.keys(left))
-    order.push(key, ...(following.get(key) ?? []));
+  for (const key of Object.keys(left)) {
+    order.push(key);
+    // A loop, not a spread: spreading 200,000 keys into push overflows the stack.
+    for (const added of following.get(key) ?? []) order.push(added);
+  }
   return order;
 }
 

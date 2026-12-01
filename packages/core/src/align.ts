@@ -14,6 +14,8 @@ import {
 export type CompareOptions = {
   /** Largest weighted-LCS table (left × right elements after trimming); larger regions use anchors. */
   readonly dpCells?: number;
+  /** Table cells one array may spend in all; past it, regions use anchors. Bounds many small regions as dpCells bounds one. */
+  readonly dpBudget?: number;
   /** Replaces the structural hash; tests use it to force collisions. */
   readonly hash?: (value: JsonValue) => number;
 };
@@ -31,6 +33,10 @@ export type AlignOp =
   | { readonly kind: "added"; readonly right: number };
 
 const DP_CELLS = 65_536;
+/** About a second of table work on wide records; past it, many small regions between anchors stop being a table each. */
+const DP_BUDGET = 8 * DP_CELLS;
+/** Members of the first element tried as a record identity (an "id") when no element is unchanged. */
+const IDENTITY_MEMBERS = 8;
 /** Similarity reads at most this many direct members of each element, so one table cell costs a bounded amount. */
 const SIMILARITY_MEMBERS = 64;
 const EXACT = 1_000;
@@ -145,6 +151,8 @@ type Aligner = {
   readonly l: readonly Element[];
   readonly r: readonly Element[];
   readonly cells: number;
+  /** Table cells this array may still spend. */
+  budget: number;
   readonly flags: Flags;
   readonly out: AlignOp[];
 };
@@ -199,16 +207,18 @@ export function region(
   pushSame(a.out, l0, r0, head);
   const [ls, le, rs, re] = [l0 + head, l1 - tail, r0 + head, r1 - tail];
   if (ls === le || rs === re) gap(a, ls, le, rs, re);
-  else if ((le - ls) * (re - rs) <= a.cells) table(a, ls, le, rs, re);
-  else anchored(a, ls, le, rs, re);
+  else if ((le - ls) * (re - rs) <= Math.min(a.cells, a.budget)) {
+    a.budget -= (le - ls) * (re - rs);
+    table(a, ls, le, rs, re);
+  } else anchored(a, ls, le, rs, re);
   pushSame(a.out, le, re, tail);
 }
 
+/** EXACT for an equal pair, 500 to 999 for a similar one, 0 otherwise. */
 function weight(a: Aligner, i: number, j: number): number {
   if (equalAt(a, i, j)) return EXACT;
   const score = similarity(a.l[i]!, a.r[j]!);
   if (score < 0.5) return 0;
-  // 500 to 999: a similar pair never outweighs an exact one.
   return 500 + Math.min(499, Math.floor((score - 0.5) * 2 * 499));
 }
 
@@ -217,11 +227,16 @@ function table(a: Aligner, l0: number, l1: number, r0: number, r1: number) {
   const n = l1 - l0;
   const m = r1 - r0;
   const width = m + 1;
-  const score = new Int32Array((n + 1) * width);
-  const weights = new Int16Array(n * m);
+  const score = new Float64Array((n + 1) * width);
+  const weights = new Int32Array(n * m);
+  // Exact pairs come first (section 2): an exact pair outweighs every similar
+  // pair the region could hold together, so the sum is lexicographic. With
+  // 1,000, two similar pairs beat one exact pair and a shifted list read as all changed.
+  const exact = (Math.min(n, m) + 1) * EXACT;
   for (let i = 1; i <= n; i += 1)
     for (let j = 1; j <= m; j += 1) {
-      const w = weight(a, l0 + i - 1, r0 + j - 1);
+      const found = weight(a, l0 + i - 1, r0 + j - 1);
+      const w = found === EXACT ? exact : found;
       weights[(i - 1) * m + j - 1] = w;
       const skip = Math.max(
         score[(i - 1) * width + j]!,
@@ -238,7 +253,7 @@ function table(a: Aligner, l0: number, l1: number, r0: number, r1: number) {
     const w = weights[(i - 1) * m + j - 1]!;
     const here = score[i * width + j]!;
     if (w > 0 && here === score[(i - 1) * width + j - 1]! + w) {
-      pairs.push([l0 + i - 1, r0 + j - 1, w === EXACT]);
+      pairs.push([l0 + i - 1, r0 + j - 1, w === exact]);
       i -= 1;
       j -= 1;
     } else if (here === score[(i - 1) * width + j]!) i -= 1;
@@ -283,6 +298,7 @@ function anchored(a: Aligner, l0: number, l1: number, r0: number, r1: number) {
   candidates.sort((x, y) => x[0] - y[0]);
   const anchors = increasing(candidates);
   if (!anchors.length) {
+    if (identityAnchored(a, l0, l1, r0, r1)) return;
     // The stated fallback: pair by position, then the rest added or removed.
     const shared = Math.min(l1 - l0, r1 - r0);
     for (let k = 0; k < shared; k += 1)
@@ -300,6 +316,61 @@ function anchored(a: Aligner, l0: number, l1: number, r0: number, r1: number) {
     rj = j + 1;
   }
   region(a, li, l1, rj, r1);
+}
+
+/**
+ * No element is unchanged, as when every record of a page was edited: pair
+ * records by a member whose value is unique on each side (an "id"), so an
+ * insert does not shift every later pair. False when no member works.
+ */
+function identityAnchored(
+  a: Aligner,
+  l0: number,
+  l1: number,
+  r0: number,
+  r1: number,
+): boolean {
+  const first = a.l[l0]!.names;
+  if (!first) return false;
+  const counts = (
+    elements: readonly Element[],
+    from: number,
+    to: number,
+    name: string,
+  ) => {
+    const seen = new Map<number, number>();
+    for (let k = from; k < to; k += 1) {
+      const h = elements[k]!.names?.get(name);
+      if (h !== undefined) seen.set(h, seen.has(h) ? -1 : k);
+    }
+    return seen;
+  };
+  const shorter = Math.min(l1 - l0, r1 - r0);
+  for (const name of [...first.keys()].slice(0, IDENTITY_MEMBERS)) {
+    const left = counts(a.l, l0, l1, name);
+    const right = counts(a.r, r0, r1, name);
+    const candidates: [number, number][] = [];
+    for (const [h, i] of left) {
+      const j = right.get(h);
+      if (i >= 0 && j !== undefined && j >= 0) candidates.push([i, j]);
+    }
+    // A member that pairs fewer than half the records is not an identity.
+    if (candidates.length * 2 < shorter) continue;
+    candidates.sort((x, y) => x[0] - y[0]);
+    const anchors = increasing(candidates);
+    let li = l0;
+    let rj = r0;
+    for (const [i, j] of anchors) {
+      region(a, li, i, rj, j);
+      if (equalAt(a, i, j)) pushSame(a.out, i, j, 1);
+      else a.out.push({ kind: "pair", left: i, right: j });
+      li = i + 1;
+      rj = j + 1;
+    }
+    region(a, li, l1, rj, r1);
+    return true;
+  }
+  return false;
 }
 
 /** Longest subsequence of pairs (sorted by left) whose right indexes increase; n log n. */
@@ -338,6 +409,7 @@ export function aligner(
     l: left.map((value) => describe(value, hash)),
     r: right.map((value) => describe(value, hash)),
     cells: options.dpCells ?? DP_CELLS,
+    budget: options.dpBudget ?? DP_BUDGET,
     flags,
     out: [],
   };
