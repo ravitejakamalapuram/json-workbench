@@ -3,7 +3,13 @@ import { LosslessNumber } from "lossless-json";
 import { stringifyJsonValue } from "./input";
 import { parseJsonValue } from "./parse-value";
 import { toJsonPath } from "./paths";
-import { JsonPathSyntaxError, parseJsonPath, queryJsonPath } from "./jsonpath";
+import {
+  JsonPathLimitError,
+  JsonPathSyntaxError,
+  parseJsonPath,
+  queryJsonPath,
+  type JsonPathQuery,
+} from "./jsonpath";
 import type { JsonValue } from "./types";
 
 /** Values serialized losslessly, so 8.95 stays 8.95 and 79.0 stays 79.0. */
@@ -375,10 +381,16 @@ describe("JSONPath: functions (2.4)", () => {
     ]);
   });
 
-  it("treats a pattern nested too deep as not I-Regexp, not a stack overflow", () => {
-    const pattern = "(".repeat(5000) + "a" + ")".repeat(5000);
-    const doc: JsonValue = [{ s: "a", p: pattern }];
-    expect(queryJsonPath(doc, "$[?match(@.s, @.p)]").matches).toEqual([]);
+  it("runs patterns nested 256 groups deep and refuses deeper ones with a limit error (RFC 9535, 2.1)", () => {
+    const nested = (n: number) => "(".repeat(n) + "a" + ")".repeat(n);
+    for (const fn of ["match", "search"]) {
+      const query = `$[?${fn}(@.s, @.p)]`;
+      expect(paths([{ s: "a", p: nested(256) }], query)).toEqual(["$[0]"]);
+      for (const depth of [257, 5000])
+        expect(() =>
+          queryJsonPath([{ s: "a", p: nested(depth) }], query),
+        ).toThrow(JsonPathLimitError);
+    }
   });
 
   it("treats a pattern that is not I-Regexp as false (RFC 9535, 2.4.6)", () => {
@@ -680,6 +692,39 @@ describe("JSONPath: review fixes", () => {
     const result = parseJsonPath("$" + ".a".repeat(257));
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toContain("Too many segments");
+  });
+
+  it("refuses a prebuilt AST with too many segments, in a nested filter query too", () => {
+    const names = (n: number): JsonPathQuery => ({
+      root: "$",
+      singular: true,
+      segments: Array.from({ length: n }, () => ({
+        descendant: false,
+        selectors: [{ kind: "name" as const, name: "a" }],
+      })),
+    });
+    expect(queryJsonPath({}, names(256)).matches).toEqual([]);
+    expect(() => queryJsonPath({}, names(257))).toThrow(JsonPathLimitError);
+    const filtered: JsonPathQuery = {
+      root: "$",
+      singular: false,
+      segments: [
+        {
+          descendant: false,
+          selectors: [
+            {
+              kind: "filter",
+              expr: {
+                kind: "not",
+                offset: 0,
+                expr: { kind: "query", offset: 0, query: names(257) },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    expect(() => queryJsonPath([1], filtered)).toThrow(JsonPathLimitError);
   });
 
   it("runs a long chain of && and || without a stack overflow", () => {

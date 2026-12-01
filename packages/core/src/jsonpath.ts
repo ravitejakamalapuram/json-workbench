@@ -2,7 +2,9 @@
 // produced lazily, in the RFC's document order, so a capped query stops early.
 import { LosslessNumber } from "lossless-json";
 import {
+  JsonPathLimitError,
   JsonPathSyntaxError,
+  MAX_SEGMENTS,
   parseJsonPathQuery,
   type JsonPathExpr,
   type JsonPathQuery,
@@ -12,7 +14,7 @@ import { iRegexpSource } from "./iregexp";
 import type { JsonPathSegment } from "./paths";
 import type { JsonNumber, JsonObject, JsonValue } from "./types";
 
-export { JsonPathSyntaxError };
+export { JsonPathLimitError, JsonPathSyntaxError };
 export type { JsonPathQuery };
 
 export type JsonPathParseResult =
@@ -39,13 +41,17 @@ export function parseJsonPath(text: string): JsonPathParseResult {
   }
 }
 
-/** Throws JsonPathSyntaxError when `query` is text that does not parse. */
+/**
+ * Throws JsonPathSyntaxError when `query` is text that does not parse, and
+ * JsonPathLimitError when it is past a limit of this engine.
+ */
 export function queryJsonPath(
   value: JsonValue,
   query: string | JsonPathQuery,
   options: { readonly limit?: number } = {},
 ): JsonPathResult {
   const ast = typeof query === "string" ? parseJsonPathQuery(query) : query;
+  if (typeof query !== "string") checkSegments(ast);
   const limit = options.limit ?? Infinity;
   const matches: JsonPathMatch[] = [];
   for (const node of evaluator(value)(ast, value)) {
@@ -53,6 +59,25 @@ export function queryJsonPath(
     matches.push({ pointer: pointerOf(node.path), value: node.value });
   }
   return { matches, capped: false };
+}
+
+/** The parser's segment limit, for an AST built without it; walked with a stack, not recursion. */
+function checkSegments(ast: JsonPathQuery): void {
+  const exprs: JsonPathExpr[] = [];
+  const queries = [ast];
+  for (let query = queries.pop(); query; query = queries.pop()) {
+    if (query.segments.length > MAX_SEGMENTS)
+      throw new JsonPathLimitError(`Too many segments (over ${MAX_SEGMENTS})`);
+    for (const segment of query.segments)
+      for (const selector of segment.selectors)
+        if (selector.kind === "filter") exprs.push(selector.expr);
+    for (let expr = exprs.pop(); expr; expr = exprs.pop()) {
+      if (expr.kind === "query") queries.push(expr.query);
+      else if (expr.kind === "call") exprs.push(...expr.args);
+      else if (expr.kind === "not") exprs.push(expr.expr);
+      else if (expr.kind !== "literal") exprs.push(expr.left, expr.right);
+    }
+  }
 }
 
 /** Paths are linked to their parent so that visiting a node costs no array copy. */

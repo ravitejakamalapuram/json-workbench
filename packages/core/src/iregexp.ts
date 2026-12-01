@@ -1,3 +1,5 @@
+import { JsonPathLimitError } from "./jsonpath-parse";
+
 /**
  * I-Regexp (RFC 9485) to the source of a JS RegExp with the "u" flag, or null
  * when the pattern is not I-Regexp. RFC 9535 (2.4.6, 2.4.7) makes match() and
@@ -8,13 +10,13 @@
  * A recursive-descent parser over code points that follows the RFC's ABNF and
  * writes the JS source as it goes. A pattern that passes the grammar but is
  * still invalid (a range like [b-a] or a{3,1}) is left for RegExp to reject.
+ * Groups nested deeper than this engine takes throw JsonPathLimitError.
  */
 export function iRegexpSource(pattern: string): string | null {
   const chars = [...pattern];
   let i = 0;
   let out = "";
-  // Group nesting past this is not I-Regexp for this engine: deeper patterns
-  // would overflow the stack of this parser or of RegExp.
+  // Deeper patterns would overflow the stack of this parser or of RegExp.
   const MAX_GROUP_DEPTH = 256;
   let depth = 0;
 
@@ -87,7 +89,10 @@ export function iRegexpSource(pattern: string): string | null {
     const c = chars[i];
     if (c === undefined) return false;
     if (c === "(") {
-      if (++depth > MAX_GROUP_DEPTH) return false;
+      if (++depth > MAX_GROUP_DEPTH)
+        throw new JsonPathLimitError(
+          `The pattern nests groups more than ${MAX_GROUP_DEPTH} deep, which this engine does not run.`,
+        );
       i += 1;
       out += "(?:";
       if (!regexp() || chars[i] !== ")") return false;
