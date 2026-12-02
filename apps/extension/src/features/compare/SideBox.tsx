@@ -17,10 +17,12 @@ type SideBoxProps = {
   /** c5: both sides are over the limit together, so neither is read. */
   readonly notLoaded: boolean;
   readonly onChange: (value: CompareSide) => void;
-  /** Right only: Open file…, a dropped file and a paste too large to keep as text. */
+  /** Open file…, a dropped file and a paste too large to keep as text. */
   readonly onOpenFile?: () => void;
   readonly onFiles?: (files: readonly File[]) => void;
   readonly onLargeText?: (text: string) => void;
+  /** Fills this side with its half of the sample pair. */
+  readonly onSample?: () => void;
   /** Right only: the most recent other tab, for "Use orders-v2.json". */
   readonly suggestion?: DocumentModel;
 };
@@ -70,6 +72,8 @@ export function SideBox(props: SideBoxProps) {
   return (
     <div
       className="compare-box"
+      role="group"
+      aria-label={title}
       data-testid={`compare-${side}`}
       data-invalid={
         state.kind === "invalid" || state.kind === "failed" ? "" : undefined
@@ -87,11 +91,9 @@ export function SideBox(props: SideBoxProps) {
           value={value.kind === "doc" ? value.docId : TEXT}
           onChange={(event) => onSelect(event.target.value)}
         >
-          {(side === "right" || value.kind === "text") && (
-            <option value={TEXT}>
-              {value.kind === "text" && value.text ? "Pasted" : "Paste or drop"}
-            </option>
-          )}
+          <option value={TEXT}>
+            {value.kind === "text" && value.text ? "Pasted" : "Paste or drop"}
+          </option>
           {docs.map((d) => (
             <option key={d.id} value={d.id}>
               {notLoaded
@@ -99,7 +101,7 @@ export function SideBox(props: SideBoxProps) {
                 : `${d.name} (open tab)`}
             </option>
           ))}
-          {side === "right" && <option value={FILE}>Open file…</option>}
+          {props.onOpenFile && <option value={FILE}>Open file…</option>}
         </select>
         <span className="compare-spacer" />
         {!notLoaded && <Validity state={state} />}
@@ -140,7 +142,12 @@ export function SideBox(props: SideBoxProps) {
                   </Button>
                 )}
                 {props.onOpenFile && (
-                  <Button onClick={props.onOpenFile}>Open file…</Button>
+                  <Button variant="primary" onClick={props.onOpenFile}>
+                    Open file…
+                  </Button>
+                )}
+                {props.onSample && (
+                  <Button onClick={props.onSample}>Try a sample</Button>
                 )}
               </div>
             </div>

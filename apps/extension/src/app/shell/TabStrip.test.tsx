@@ -26,7 +26,7 @@ describe("TabStrip", () => {
     ) {
       scrolled.push(this);
     });
-    renderWithStore(<TabStrip openFile={() => {}} />, { store });
+    renderWithStore(<TabStrip />, { store });
     expect(scrolled.at(-1)).toBe(
       screen.getByRole("button", { name: "second.json" }).closest("li"),
     );
@@ -39,7 +39,7 @@ describe("TabStrip", () => {
   it("closes an unedited document at once", async () => {
     const store = createTestStore();
     await openText(store, "{}", { name: "a.json" });
-    renderWithStore(<TabStrip openFile={() => {}} />, { store });
+    renderWithStore(<TabStrip />, { store });
     await userEvent.setup().click(screen.getByLabelText("Close a.json"));
     expect(store.getState().docs).toHaveLength(0);
   });
@@ -49,7 +49,7 @@ describe("TabStrip", () => {
     const doc = await openText(store, "{}", { name: "a.json" });
     act(() => store.getState().editDocument(doc.id, '{"a": 1}'));
     const user = userEvent.setup();
-    renderWithStore(<TabStrip openFile={() => {}} />, { store });
+    renderWithStore(<TabStrip />, { store });
     await user.click(screen.getByLabelText("Close a.json"));
     expect(store.getState().docs).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Keep editing" }));
@@ -59,5 +59,38 @@ describe("TabStrip", () => {
       screen.getByRole("button", { name: "Close without saving" }),
     );
     expect(store.getState().docs).toHaveLength(0);
+  });
+
+  it("+ New shows a New tab that the next document replaces", async () => {
+    const store = createTestStore();
+    await openText(store, "{}", { name: "a.json" });
+    renderWithStore(<TabStrip />, { store });
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "+ New" }));
+    expect(store.getState().activeDocId).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "New tab" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    const b = await openText(store, "[]", { name: "b.json" });
+    expect(store.getState().activeDocId).toBe(b.id);
+    expect(screen.queryByRole("button", { name: "New tab" })).toBeNull();
+    expect(store.getState().docs.map((doc) => doc.name)).toEqual([
+      "a.json",
+      "b.json",
+    ]);
+  });
+
+  it("closing the New tab goes back to the last document", async () => {
+    const store = createTestStore();
+    await openText(store, "{}", { name: "a.json" });
+    const b = await openText(store, "[]", { name: "b.json" });
+    act(() => store.getState().setActiveDocument(null));
+    renderWithStore(<TabStrip />, { store });
+    await userEvent.setup().click(screen.getByLabelText("Close New tab"));
+    expect(store.getState().activeDocId).toBe(b.id);
+    expect(store.getState().docs).toHaveLength(2);
   });
 });

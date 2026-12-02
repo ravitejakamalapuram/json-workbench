@@ -128,6 +128,21 @@ describe("Shell, with a document", () => {
     expect(pending.index.dispose).toHaveBeenCalledOnce();
   });
 
+  it("+ New shows the start screen in a New tab, and Compare still opens", async () => {
+    const { openReady, user } = setup();
+    await openReady();
+    await user.click(screen.getByRole("button", { name: "+ New" }));
+    expect(
+      screen.getByRole("heading", { name: "Drop a file to start" }),
+    ).toBeDefined();
+    const tabs = within(screen.getByRole("navigation", { name: "Documents" }));
+    expect(tabs.getByRole("button", { name: "New tab" })).toBeDefined();
+    await user.click(modes().getByRole("button", { name: "Compare" }));
+    expect(
+      await screen.findByRole("region", { name: "Compare" }),
+    ).toBeDefined();
+  });
+
   it("closes the tab back to the empty state", async () => {
     const { openReady, user } = setup();
     const pending = await openReady();
@@ -558,8 +573,8 @@ describe("Shell, a file that changed on disk", () => {
 describe("Shell layout", () => {
   const more = () => screen.queryByRole("button", { name: "More" });
 
-  it("keeps secondary toolbar controls inline when wide", async () => {
-    setWidth(1280);
+  it("keeps secondary toolbar controls inline from 1440 px", async () => {
+    setWidth(1440);
     const { openReady, user, store } = setup();
     await openReady();
     expect(document.querySelector(".shell")?.getAttribute("data-width")).toBe(
@@ -568,6 +583,17 @@ describe("Shell layout", () => {
     expect(more()).toBeNull();
     await user.click(screen.getByRole("button", { name: "Hide details" }));
     expect(store.getState().detailsOpen).toBe(false);
+  });
+
+  it("collapses secondary toolbar controls into More below 1440 px, details still open when wide", async () => {
+    setWidth(1280);
+    const { openReady, store } = setup();
+    await openReady();
+    expect(document.querySelector(".shell")?.getAttribute("data-width")).toBe(
+      "wide",
+    );
+    expect(more()).not.toBeNull();
+    expect(store.getState().detailsOpen).toBe(true);
   });
 
   it("collapses secondary toolbar controls into More between 641 and 1100 px", async () => {
