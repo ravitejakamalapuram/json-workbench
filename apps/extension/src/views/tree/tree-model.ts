@@ -358,6 +358,25 @@ export function createTreeModel(
     return tree === before ? "blocked" : "capped";
   }
 
+  /**
+   * A second Expand all while one runs (a double click) joins it, so both
+   * report how it ended. Not once the rows changed meanwhile: that pass will
+   * discard its result, so a new one starts.
+   */
+  let expanding: Promise<ExpandStop> | undefined;
+  let expandingFrom: OpenNode | null = null;
+  async function expandAllOnce(): Promise<ExpandStop> {
+    // Open a closed root first: the pass starts from the open one, so that is
+    // the root a later click has to compare with.
+    if (!root) await expand([]);
+    if (expanding && expandingFrom === root) return expanding;
+    expandingFrom = root;
+    const pass = expandAll().finally(() => {
+      if (expanding === pass) expanding = undefined;
+    });
+    return (expanding = pass);
+  }
+
   function collapseAll() {
     if (!root) return;
     // A document that is itself a JSON string has its mount as the root, and
@@ -598,7 +617,7 @@ export function createTreeModel(
     collapse,
     mount: quietly(mount, undefined),
     reveal: quietly(reveal, null),
-    expandAll: quietly(expandAll, "complete"),
+    expandAll: quietly(expandAllOnce, "complete"),
     collapseAll,
     setOnly,
     expandAllEmbedded: quietly(expandAllEmbedded, false),

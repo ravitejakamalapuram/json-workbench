@@ -19,9 +19,11 @@ export const LIMITS = {
   // 103 until the JSONPath reference: its openers (the "?" button, the
   // examples' link, the palette action) cost 0.4 KB here; the panel and its
   // content load apart as features-query. With Compare merged in, the entry
-  // measured 104.7 KB. 106 since Save: two actions, the close prompt's Save
-  // and markSaved (0.3 KB); the save code itself loads apart as app-export.
-  // With the New tab merged in, the entry measured 105.1 KB.
+  // measured 104.7 KB. 106 for the tree's Expand all and Collapse all
+  // buttons and the toolbar's roomy breakpoint: 105.0 KB measured, over 105
+  // by 15 bytes, with nothing left to trim in the change itself. Save (two
+  // actions, the close prompt's Save, markSaved) adds about 0.3 KB; the save
+  // code itself loads apart as app-export.
   entry: 106,
   chunks: {
     app: 2,

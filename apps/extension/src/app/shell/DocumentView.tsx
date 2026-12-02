@@ -10,7 +10,7 @@ import { DetailsPanel } from "./DetailsPanel";
 import { statusLabel } from "./format";
 import { Loading } from "./Loading";
 import { OverflowMenu, type MenuItem } from "./OverflowMenu";
-import { useWidth } from "../ui/use-width";
+import { useRoomyToolbar, useWidth } from "../ui/use-width";
 
 const PANEL_ID = "view-panel";
 
@@ -20,6 +20,7 @@ export function DocumentView({ doc }: { readonly doc: DocumentModel }) {
   const setView = useAppStore((state) => state.setView);
   const detailsOpen = useAppStore((state) => state.detailsOpen);
   const width = useWidth();
+  const roomy = useRoomyToolbar();
 
   const tabs = registry.views.map((plugin): TabItem<ViewId> => {
     const supported = plugin.supports(doc);
@@ -78,7 +79,7 @@ export function DocumentView({ doc }: { readonly doc: DocumentModel }) {
               <shown.Toolbar doc={doc} />
             </Suspense>
           )}
-          <ToolbarActions doc={doc} compact={width !== "wide"} />
+          <ToolbarActions doc={doc} compact={!roomy} />
         </div>
       </div>
       <div className="document-body">
@@ -167,7 +168,7 @@ function DocStatus({ doc }: { readonly doc: DocumentModel }) {
 
 type ToolbarActionsProps = {
   readonly doc: DocumentModel;
-  /** Up to 1100 px the secondary controls go into More, so the toolbar does not crowd. */
+  /** Below TOOLBAR_ROOMY_WIDTH the secondary controls go into More, so the toolbar does not overflow. */
   readonly compact: boolean;
 };
 
