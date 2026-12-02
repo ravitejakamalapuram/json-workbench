@@ -358,6 +358,14 @@ export function createTreeModel(
     return tree === before ? "blocked" : "capped";
   }
 
+  /** A second Expand all while one runs (a double click) joins it, so both report how it ended. */
+  let expanding: Promise<ExpandStop> | undefined;
+  function expandAllOnce(): Promise<ExpandStop> {
+    return (expanding ??= expandAll().finally(() => {
+      expanding = undefined;
+    }));
+  }
+
   function collapseAll() {
     if (!root) return;
     // A document that is itself a JSON string has its mount as the root, and
@@ -598,7 +606,7 @@ export function createTreeModel(
     collapse,
     mount: quietly(mount, undefined),
     reveal: quietly(reveal, null),
-    expandAll: quietly(expandAll, "complete"),
+    expandAll: quietly(expandAllOnce, "complete"),
     collapseAll,
     setOnly,
     expandAllEmbedded: quietly(expandAllEmbedded, false),

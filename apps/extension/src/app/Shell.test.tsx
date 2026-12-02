@@ -558,8 +558,8 @@ describe("Shell, a file that changed on disk", () => {
 describe("Shell layout", () => {
   const more = () => screen.queryByRole("button", { name: "More" });
 
-  it("keeps secondary toolbar controls inline when wide", async () => {
-    setWidth(1280);
+  it("keeps secondary toolbar controls inline from 1440 px", async () => {
+    setWidth(1440);
     const { openReady, user, store } = setup();
     await openReady();
     expect(document.querySelector(".shell")?.getAttribute("data-width")).toBe(
@@ -568,6 +568,17 @@ describe("Shell layout", () => {
     expect(more()).toBeNull();
     await user.click(screen.getByRole("button", { name: "Hide details" }));
     expect(store.getState().detailsOpen).toBe(false);
+  });
+
+  it("collapses secondary toolbar controls into More below 1440 px, details still open when wide", async () => {
+    setWidth(1280);
+    const { openReady, store } = setup();
+    await openReady();
+    expect(document.querySelector(".shell")?.getAttribute("data-width")).toBe(
+      "wide",
+    );
+    expect(more()).not.toBeNull();
+    expect(store.getState().detailsOpen).toBe(true);
   });
 
   it("collapses secondary toolbar controls into More between 641 and 1100 px", async () => {

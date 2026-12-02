@@ -13,13 +13,10 @@ const COLLAPSE = treeActions.find(({ id }) => id === TREE_ACTIONS.collapseAll)!;
 
 /**
  * Expand all and Collapse all, run through the registry so the buttons, the
- * palette and Mod+Shift+E share one handler and its row cap. Narrow, they
- * keep their names for screen readers and show a glyph.
+ * palette and Mod+Shift+E share one handler and its row cap. Glyphs, not
+ * labels: the wide toolbar does not wrap and had no room for 160 px more.
  */
-function ExpandButtons({
-  doc,
-  inline,
-}: ViewProps & { readonly inline: boolean }) {
+function ExpandButtons({ doc }: ViewProps) {
   const store = useAppStoreApi();
   const button = (action: Action, glyph: string) => {
     const tip = action.shortcut
@@ -29,7 +26,7 @@ function ExpandButtons({
       <button
         type="button"
         className="tree-search-option"
-        aria-label={inline ? undefined : action.label}
+        aria-label={action.label}
         title={tip}
         onClick={() =>
           void runAction(action, {
@@ -39,7 +36,7 @@ function ExpandButtons({
           })
         }
       >
-        {inline ? action.label : glyph}
+        {glyph}
       </button>
     );
   };
@@ -69,7 +66,7 @@ export function TreeToolbar({ doc }: ViewProps) {
   }, [open]);
 
   if (!index) return null;
-  const expand = <ExpandButtons doc={doc} inline={inline} />;
+  const expand = <ExpandButtons doc={doc} />;
   if (inline)
     return (
       <>
