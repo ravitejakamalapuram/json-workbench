@@ -122,6 +122,7 @@ const Workspace = memo(function Workspace({
   const doc = useAppStore((state) =>
     state.docs.find((d) => d.id === state.activeDocId),
   );
+  const hasDocs = useAppStore((state) => state.docs.length > 0);
   const empty = <EmptyState openFile={openFile} extraSources={extraSources} />;
 
   const plugin = registry.modes.find((m) => m.id === mode);
@@ -133,11 +134,12 @@ const Workspace = memo(function Workspace({
         <plugin.Component />
       </Suspense>
     );
-  if (!doc) return empty;
+  if (!hasDocs) return empty;
+  // No active document beside open ones is the "New tab": the start screen.
   return (
     <>
-      <TabStrip openFile={openFile} />
-      <DocumentView doc={doc} />
+      <TabStrip />
+      {doc ? <DocumentView doc={doc} /> : empty}
     </>
   );
 });
