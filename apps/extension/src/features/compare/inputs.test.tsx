@@ -274,3 +274,54 @@ describe("Compare inputs, too large (c5)", () => {
     await waitFor(() => expect(runButton().disabled).toBe(false));
   });
 });
+
+describe("Compare inputs with nothing open", () => {
+  it("shows both boxes, each with Open file and Try a sample", async () => {
+    await renderCompare({ docs: [] });
+    expect(screen.queryByText("Drop a file to start")).toBeNull();
+    for (const box of [left(), right()]) {
+      expect(box.getByRole("button", { name: "Open file…" })).toBeDefined();
+      expect(box.getByRole("button", { name: "Try a sample" })).toBeDefined();
+      expect(box.getByRole("option", { name: "Open file…" })).toBeDefined();
+    }
+    expect(runButton().disabled).toBe(true);
+  });
+
+  it("fills each side from its own sample, then compares", async () => {
+    const { user } = await renderCompare({ docs: [] });
+    await user.click(left().getByRole("button", { name: "Try a sample" }));
+    await user.click(right().getByRole("button", { name: "Try a sample" }));
+    expect(
+      (left().getByLabelText("Left JSON") as HTMLTextAreaElement).value,
+    ).toContain('"status": "paid"');
+    expect(rightBox().value).toContain('"status": "refunded"');
+    await waitFor(() => expect(runButton().disabled).toBe(false));
+    await user.click(runButton());
+    expect(await screen.findByText(/refunded/)).toBeDefined();
+  });
+
+  it("puts a page paste on the empty left side first, then the right", async () => {
+    const { store } = await renderCompare({ docs: [] });
+    act(() => paste(LEFT));
+    expect(store.getState().compareLeft).toEqual({ kind: "text", text: LEFT });
+    act(() => paste(RIGHT));
+    expect(store.getState().compareRight).toEqual({
+      kind: "text",
+      text: RIGHT,
+    });
+  });
+
+  it("opens a file dropped on the left box as the left side", async () => {
+    const { store } = await renderCompare({ docs: [] });
+    const file = new File([LEFT], "before.json", { type: "application/json" });
+    fireEvent.drop(screen.getByTestId("compare-left"), {
+      dataTransfer: { files: [file], types: ["Files"] },
+    });
+    const side = store.getState().compareLeft;
+    expect(side.kind).toBe("doc");
+    const doc = store
+      .getState()
+      .docs.find((d) => side.kind === "doc" && d.id === side.docId);
+    expect(doc?.name).toBe("before.json");
+  });
+});

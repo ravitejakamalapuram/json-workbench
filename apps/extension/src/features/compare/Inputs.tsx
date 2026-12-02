@@ -13,6 +13,7 @@ import { MiB } from "../../platform/types";
 import { useAppStore, useAppStoreApi } from "../../store";
 import type { CompareSide } from "../../store/compare";
 import { COMPARE_ACTIONS } from "./action-ids";
+import { SAMPLE_LEFT, SAMPLE_RIGHT } from "./sample";
 import { SideBox } from "./SideBox";
 import {
   bytesText,
@@ -55,6 +56,8 @@ export function Inputs() {
   const status = useAppStore((s) => s.compareStatus);
   const limitMb = useAppStore((s) => s.materializeLimitMb);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Which box the shared file picker fills.
+  const fileSide = useRef<"left" | "right">("right");
   const box = useRef<HTMLDivElement>(null);
 
   // Left defaults to the open document when Compare opens with it empty, or
@@ -68,10 +71,12 @@ export function Inputs() {
     const closed = left.kind === "doc" && !docOf(left, docs);
     const empty = left.kind === "text" && left.text === "";
     if (!activeDocId || !(closed || (first && empty))) return;
+    // Not the document the right side already shows.
+    if (right.kind === "doc" && right.docId === activeDocId) return;
     store
       .getState()
       .setCompareSide("left", { kind: "doc", docId: activeDocId, pointer: "" });
-  }, [store, left, docs, activeDocId]);
+  }, [store, left, right, docs, activeDocId]);
 
   const bytes = [sideBytes(left, docs), sideBytes(right, docs)] as const;
   const tooLarge = bytes[0] + bytes[1] > limitMb * MiB;
@@ -95,20 +100,43 @@ export function Inputs() {
   const setSide = (side: "left" | "right") => (value: CompareSide) =>
     store.getState().setCompareSide(side, value);
 
-  function openAsRight(name: string, source: Blob, origin: "file" | "paste") {
+  function openAs(
+    side: "left" | "right",
+    name: string,
+    source: Blob,
+    origin: "file" | "paste",
+  ) {
     const docId = store.getState().openDocument({ name, origin, source });
-    store
-      .getState()
-      .setCompareSide("right", { kind: "doc", docId, pointer: "" });
+    store.getState().setCompareSide(side, { kind: "doc", docId, pointer: "" });
   }
-  const onFiles = (files: readonly File[]) => {
+  const onFiles = (side: "left" | "right") => (files: readonly File[]) => {
     const [file] = files;
-    if (file) openAsRight(file.name, file, "file");
+    if (file) openAs(side, file.name, file, "file");
   };
   function onFileChosen(event: ChangeEvent<HTMLInputElement>) {
-    onFiles([...(event.target.files ?? [])]);
+    onFiles(fileSide.current)([...(event.target.files ?? [])]);
     event.target.value = "";
   }
+  // Each box takes its own file, drop, large paste and sample.
+  const sources = (side: "left" | "right") => ({
+    onOpenFile: () => {
+      fileSide.current = side;
+      fileInput.current?.click();
+    },
+    onFiles: onFiles(side),
+    onLargeText: (text: string) =>
+      openAs(
+        side,
+        "Pasted text",
+        new Blob([text], { type: "text/plain" }),
+        "paste",
+      ),
+    onSample: () =>
+      setSide(side)({
+        kind: "text",
+        text: side === "left" ? SAMPLE_LEFT : SAMPLE_RIGHT,
+      }),
+  });
 
   const leftDoc = docOf(left, docs);
   const suggestion = [...docs].reverse().find((d) => d.id !== leftDoc?.id);
@@ -124,18 +152,21 @@ export function Inputs() {
 
   // Back from a result, or once Compare turned into Cancel, the element that
   // had focus is gone: give it to the right box, or to Cancel while running,
-  // so Escape and typing still reach Compare.
+  // so Escape and typing still reach Compare. An empty left box comes first.
   useEffect(() => {
     const now = document.activeElement;
     if (now !== null && now !== document.body) return;
     const find = (selector: string) =>
       box.current?.querySelector<HTMLElement>(selector);
+    const { compareLeft } = store.getState();
+    const target =
+      compareLeft.kind === "text" && compareLeft.text === "" ? "left" : "right";
     (running
       ? find('[data-testid="compare-cancel"]')
-      : (find('[data-testid="compare-right"] textarea') ??
-        find('[data-testid="compare-right"] select'))
+      : (find(`[data-testid="compare-${target}"] textarea`) ??
+        find(`[data-testid="compare-${target}"] select`))
     )?.focus();
-  }, [running]);
+  }, [store, running]);
 
   return (
     <div className="compare-inputs" ref={box}>
@@ -207,6 +238,7 @@ export function Inputs() {
           docs={docs}
           notLoaded={tooLarge}
           onChange={setSide("left")}
+          {...sources("left")}
         />
         <SideBox
           side="right"
@@ -215,15 +247,7 @@ export function Inputs() {
           docs={docs}
           notLoaded={tooLarge}
           onChange={setSide("right")}
-          onOpenFile={() => fileInput.current?.click()}
-          onFiles={onFiles}
-          onLargeText={(text) =>
-            openAsRight(
-              "Pasted text",
-              new Blob([text], { type: "text/plain" }),
-              "paste",
-            )
-          }
+          {...sources("right")}
           {...(suggestion && { suggestion })}
         />
       </div>
