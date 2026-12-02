@@ -204,6 +204,17 @@ export function createDocumentSlice({
         const doc = find(id);
         if (doc) update(id, { markers: { ...doc.markers, [source]: markers } });
       },
+
+      markSaved: (id, source, name, handle) => {
+        const doc = find(id);
+        if (!doc) return;
+        // A download leaves the file Save last wrote as it was.
+        update(id, {
+          name,
+          ...(handle && { handle }),
+          edited: doc.edited && doc.source !== source,
+        });
+      },
     };
   };
 }

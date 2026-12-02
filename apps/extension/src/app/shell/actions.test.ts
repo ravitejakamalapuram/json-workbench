@@ -34,9 +34,10 @@ function run(id: string, ctx: ActionContext) {
 }
 
 describe("shellActions", () => {
-  it("puts Export on the toolbar as the one primary action, with a document only", () => {
+  it("puts Save and Export on the toolbar, Export the one primary, with a document only", () => {
     const toolbar = actionsFor(shellActions, context(), "toolbar");
     expect(toolbar.map((a) => [a.label, a.primary])).toEqual([
+      ["Save", undefined],
       ["Export", true],
     ]);
     expect(

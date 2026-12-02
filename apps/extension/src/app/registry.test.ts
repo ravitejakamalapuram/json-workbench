@@ -8,7 +8,7 @@ import { registry } from "./registry";
  * the item its id names, so items built in parallel cannot collide.
  */
 const NAMESPACES: Readonly<Record<string, RegExp>> = {
-  app: /^(?:Mod\+[KO]|\?|Alt\+[1-5TRB])$/,
+  app: /^(?:Mod\+[KOS]|Mod\+Shift\+S|\?|Alt\+[1-5TRB])$/,
   tree: /^(?:Mod\+F|Mod\+Shift\+E|Alt\+Arrow(?:Up|Down|Left|Right)|Alt\+[JO]|Alt\+Shift\+C)$/,
   raw: /^(?:Mod\+F|Mod\+Shift\+F|Mod\+\.|Mod\+G)$/,
   table: /^Alt\+C$/,

@@ -251,8 +251,10 @@ export interface DocumentModel {
   readonly source: Blob;
   readonly status: DocStatus;
   readonly markers: Readonly<Partial<Record<MarkerSource, readonly Marker[]>>>;
-  /** Changed in Raw since it was opened. */
+  /** Changed in Raw since it was opened or last saved. */
   readonly edited: boolean;
+  /** The file Save last wrote, so the next Save writes it again without asking. */
+  readonly handle?: FileSystemFileHandle;
   /** Raw holds it in the editor even above LIMITS.rawEditChars: "Edit anyway" was chosen, or an edit made it grow. */
   readonly inEditor?: true;
 }
@@ -319,6 +321,13 @@ export interface DocumentSlice {
   /** A view found the document unreadable (its file changed on disk): disposes the index and shows `message`. The first failure stands. */
   failDocument(id: DocId, message: string): void;
   setMarkers(id: DocId, source: MarkerSource, markers: readonly Marker[]): void;
+  /** `source` was written as `name` (to `handle`, if the browser gave one; a download keeps the last). Clears `edited` unless the document changed since. */
+  markSaved(
+    id: DocId,
+    source: Blob,
+    name: string,
+    handle?: FileSystemFileHandle,
+  ): void;
 }
 
 export interface ViewSlice {

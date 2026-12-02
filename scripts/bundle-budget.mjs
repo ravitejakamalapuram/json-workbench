@@ -21,11 +21,13 @@ export const LIMITS = {
   // content load apart as features-query. With Compare merged in, the entry
   // measured 104.7 KB. 106 for the tree's Expand all and Collapse all
   // buttons and the toolbar's roomy breakpoint: 105.0 KB measured, over 105
-  // by 15 bytes, with nothing left to trim in the change itself.
+  // by 15 bytes, with nothing left to trim in the change itself. Save (two
+  // actions, the close prompt's Save, markSaved) adds about 0.3 KB; the save
+  // code itself loads apart as app-export.
   entry: 106,
   chunks: {
     app: 2,
-    "app-export": 2,
+    "app-export": 3, // the export dialog, plus Save (save-doc.ts)
     "app-settings": 2,
     // PageImport: reading the JSON page in front into the side panel (1.2 KB measured).
     "app-shell": 2,

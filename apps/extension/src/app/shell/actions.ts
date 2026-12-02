@@ -1,10 +1,35 @@
-// The shell's registry actions. The shell owns no shortcut namespace; Copy path
+// The shell's registry actions. Save and Save as use the app's Mod+S; Copy path
 // and Copy value are bound by the details panel's Selected block while it shows.
 import { inExtension, openFullTab } from "../../platform/chrome";
-import type { Action } from "../../platform/types";
+import type { Action, AppState } from "../../platform/types";
 import { openDialog } from "./session";
 
+/** Save, loaded on first use as the export dialog is. */
+export const saveDoc = (state: AppState, id: string, saveAs = false) =>
+  import("../export/save-doc").then((m) => m.saveDocument(state, id, saveAs));
+
+const save =
+  (saveAs: boolean): Required<Action>["run"] =>
+  ({ state, doc }) =>
+    doc && saveDoc(state, doc.id, saveAs).then(() => {});
+
 export const shellActions: readonly Action[] = [
+  {
+    id: "app.save",
+    label: "Save",
+    shortcut: "Mod+S",
+    placement: ["toolbar", "palette"],
+    when: ({ doc }) => doc !== undefined,
+    run: save(false),
+  },
+  {
+    id: "app.save-as",
+    label: "Save as…",
+    shortcut: "Mod+Shift+S",
+    placement: ["palette"],
+    when: ({ doc }) => doc !== undefined,
+    run: save(true),
+  },
   {
     id: "shell.export",
     label: "Export",
