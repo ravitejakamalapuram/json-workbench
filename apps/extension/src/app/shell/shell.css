@@ -184,6 +184,28 @@
   color: var(--ink);
 }
 
+.doc-tab-status {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--line);
+  vertical-align: middle;
+}
+
+.doc-tab-status[data-tone="ok"] {
+  background: var(--ok);
+}
+
+.doc-tab-status[data-tone="danger"] {
+  width: auto;
+  height: auto;
+  background: none;
+  color: var(--danger);
+  font-weight: 700;
+}
+
 .doc-tab-close {
   padding: 0 var(--space-3) 0 var(--space-1);
 }

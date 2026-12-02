@@ -36,6 +36,41 @@ describe("TabStrip", () => {
     );
   });
 
+  // Which open documents parse is visible without opening each one.
+  it("marks each tab valid or invalid, and says so when invalid", async () => {
+    const store = createTestStore();
+    await openText(store, '{"a": 1}', { name: "good.json" });
+    await openText(store, '{"a": }', { name: "bad.json" });
+    renderWithStore(<TabStrip openFile={() => {}} />, { store });
+    const good = screen.getByRole("button", { name: "good.json" });
+    expect(good.title).toMatch(/^Valid/);
+    expect(
+      good.querySelector(".doc-tab-status")?.getAttribute("data-tone"),
+    ).toBe("ok");
+    const bad = screen.getByRole("button", {
+      name: /^bad\.json\s*, invalid$/,
+    });
+    expect(bad.title).toBe("Invalid · 1 error");
+    expect(
+      bad.querySelector(".doc-tab-status")?.getAttribute("data-tone"),
+    ).toBe("danger");
+  });
+
+  // A large file still indexing must not flash red.
+  it("shows a neutral mark while a document loads", () => {
+    const store = createTestStore();
+    store.getState().openDocument({
+      name: "big.json",
+      origin: "paste",
+      source: new Blob(["[1]"], { type: "application/json" }),
+    });
+    renderWithStore(<TabStrip openFile={() => {}} />, { store });
+    const tab = screen.getByRole("button", { name: "big.json" });
+    expect(
+      tab.querySelector(".doc-tab-status")?.getAttribute("data-tone"),
+    ).toBe("muted");
+  });
+
   it("closes an unedited document at once", async () => {
     const store = createTestStore();
     await openText(store, "{}", { name: "a.json" });
