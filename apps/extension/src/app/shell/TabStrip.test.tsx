@@ -71,6 +71,22 @@ describe("TabStrip", () => {
     ).toBe("muted");
   });
 
+  // A cancelled index is not invalid JSON.
+  it("says a document that failed to load is not loaded", () => {
+    const store = createTestStore();
+    const id = store.getState().openDocument({
+      name: "big.json",
+      origin: "paste",
+      source: new Blob(["[1]"], { type: "application/json" }),
+    });
+    act(() => store.getState().failDocument(id, "Indexing cancelled."));
+    renderWithStore(<TabStrip openFile={() => {}} />, { store });
+    const tab = screen.getByRole("button", {
+      name: /^big\.json\s*, not loaded$/,
+    });
+    expect(tab.title).toBe("Indexing cancelled.");
+  });
+
   it("closes an unedited document at once", async () => {
     const store = createTestStore();
     await openText(store, "{}", { name: "a.json" });

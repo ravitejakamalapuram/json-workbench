@@ -42,8 +42,9 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
     <nav className="tab-strip" aria-label="Documents">
       <ul className="tab-strip-list">
         {docs.map((doc) => {
-          // The toolbar's status, for every open document: a dot while it
-          // loads or once valid, "!" when it is not (so not colour alone).
+          // The toolbar's status, for every open document: a ring while it
+          // loads, a dot once valid, "!" when invalid or failed (shape, not
+          // colour alone).
           const { tone, text } = statusLabel(doc);
           return (
             <li
@@ -68,7 +69,11 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
                 </span>
                 {doc.name}
                 {tone === "danger" && (
-                  <span className="visually-hidden">, invalid</span>
+                  <span className="visually-hidden">
+                    {doc.status.kind === "invalid"
+                      ? ", invalid"
+                      : ", not loaded"}
+                  </span>
                 )}
                 {doc.edited && (
                   <span className="doc-tab-edited" aria-hidden="true">
