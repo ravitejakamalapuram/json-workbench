@@ -128,6 +128,21 @@ describe("Shell, with a document", () => {
     expect(pending.index.dispose).toHaveBeenCalledOnce();
   });
 
+  it("+ New shows the start screen in a New tab, and Compare still opens", async () => {
+    const { openReady, user } = setup();
+    await openReady();
+    await user.click(screen.getByRole("button", { name: "+ New" }));
+    expect(
+      screen.getByRole("heading", { name: "Drop a file to start" }),
+    ).toBeDefined();
+    const tabs = within(screen.getByRole("navigation", { name: "Documents" }));
+    expect(tabs.getByRole("button", { name: "New tab" })).toBeDefined();
+    await user.click(modes().getByRole("button", { name: "Compare" }));
+    expect(
+      await screen.findByRole("region", { name: "Compare" }),
+    ).toBeDefined();
+  });
+
   it("closes the tab back to the empty state", async () => {
     const { openReady, user } = setup();
     const pending = await openReady();

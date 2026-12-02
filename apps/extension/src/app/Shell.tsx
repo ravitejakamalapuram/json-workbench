@@ -127,7 +127,7 @@ const Workspace = memo(function Workspace({
 
   const plugin = registry.modes.find((m) => m.id === mode);
   if (plugin)
-    return plugin.needsDocument && !doc ? (
+    return plugin.needsDocument && !hasDocs ? (
       empty
     ) : (
       <Suspense fallback={<Loading />}>
