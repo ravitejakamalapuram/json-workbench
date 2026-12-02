@@ -90,6 +90,15 @@ describe("searchChunks", () => {
     expect(result.total).toBe(0);
   });
 
+  it("matches whole characters, so offsets stay on character boundaries", async () => {
+    const result = await found("😀a😀", { ...plain("."), regex: true }, 3);
+    expect(result.texts).toEqual(["😀", "a", "😀"]);
+    expect(result.starts).toEqual([0, 4, 5]);
+    expect((await found("😀😀", { ...plain("x*"), regex: true })).total).toBe(
+      0,
+    );
+  });
+
   it("keeps the first MAX_MATCHES and counts the rest", async () => {
     const text = "a,".repeat(MAX_MATCHES + 5);
     const { matches, total } = await searchChunks(
@@ -127,6 +136,16 @@ describe("searchChunks at chunk cuts", () => {
         });
         expect([source, size, total]).toEqual([source, size, 1]);
       }
+  });
+
+  it("gives a lookbehind more than a few hundred characters before a cut", async () => {
+    const size = 4 * 1024 * 1024;
+    const text = "a".repeat(size - OVERLAP) + "b" + "c".repeat(OVERLAP - 1);
+    const { total } = await searchChunks(chunked(text, size), {
+      ...plain("b(?<=a{1000}b)"),
+      regex: true,
+    });
+    expect(total).toBe(1);
   });
 
   it("reads ^ and $ as line ends, as the editor's search does", async () => {

@@ -556,6 +556,11 @@ describe("find", () => {
       true,
     );
     expect(find?.when?.(ctx("tree", large("[]")))).toBe(false);
+    // An invalid document shows Raw whatever view was chosen.
+    const invalid = large("[", {
+      status: { kind: "invalid", issues: [] } as never,
+    });
+    expect(find?.when?.(ctx("tree", invalid))).toBe(true);
     // Compare or JWT shows instead of the document: Mod+F is the browser's.
     expect(find?.when?.(ctx("raw", large("[]"), "compare"))).toBe(false);
     const failed = large("[]", { status: { kind: "failed", message: "x" } });
@@ -624,6 +629,16 @@ describe("find", () => {
     expect(screen.queryByRole("search")).toBeNull();
     expect(document.querySelector(".raw-find-match")).toBeNull();
     expect(document.activeElement?.getAttribute("role")).toBe("listitem");
+  });
+
+  it("lets Enter press a button in the card instead of stepping", async () => {
+    const user = userEvent.setup();
+    await open(user, lines(5));
+    await user.keyboard("n");
+    await waitFor(() => expect(count()).toBe("1 of 5"));
+    screen.getByRole("button", { name: "Close find" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("search")).toBeNull();
   });
 
   it("shows the document's text as text inside a match", async () => {

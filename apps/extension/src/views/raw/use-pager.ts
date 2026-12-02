@@ -116,9 +116,15 @@ export function usePager(source: Blob) {
       });
       return searcher
         .call("find", { source, query }, { signal, onProgress })
+        .catch((error: unknown) => {
+          // The file changed on disk: the whole document is unreadable, not just this search.
+          if (error instanceof Error && error.name === "NotReadableError")
+            fail(error);
+          throw error;
+        })
         .finally(() => searcher.terminate());
     },
-    [source],
+    [source, fail],
   );
 
   return {

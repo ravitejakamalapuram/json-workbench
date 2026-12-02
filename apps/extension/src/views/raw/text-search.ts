@@ -1,7 +1,8 @@
 // Find in the Raw pager: every match of a query in a document's bytes, read in
 // chunks off the main thread, as byte ranges the pager turns into rows. The
 // text is searched as one string, so a match may span lines; a match is cut
-// short only when it is longer than OVERLAP and crosses a chunk boundary.
+// short only when it is longer than OVERLAP and crosses a chunk boundary, and a
+// lookbehind sees at most OVERLAP characters back there.
 
 export type TextQuery = {
   readonly text: string;
@@ -25,8 +26,11 @@ export type TextSearchResult = {
 export const MAX_MATCHES = 10_000;
 /** Characters of a chunk's end searched again with the next one, so a match across the boundary is found whole. */
 export const OVERLAP = 64 * 1024;
-/** Characters kept before the next match's start, so ^, \b and lookbehind see real text there. */
-const CONTEXT = 256;
+/**
+ * Characters kept before the next match's start, so ^, \b and lookbehind see
+ * real text there: a lookbehind reaches back as far as a match reaches forward.
+ */
+const CONTEXT = OVERLAP;
 export const NOT_UTF8 =
   "The file is not valid UTF-8, so it cannot be searched.";
 
@@ -36,7 +40,9 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function patternOf(query: TextQuery): RegExp {
   const source = query.regex ? query.text : escape(query.text);
   // "m", as CodeMirror searches below the pager's limit: ^ and $ are line ends.
-  return new RegExp(source, query.caseSensitive ? "gm" : "gim");
+  // "u": `.` takes a whole emoji, so no match ends inside one and the byte
+  // offsets stay on character boundaries.
+  return new RegExp(source, query.caseSensitive ? "gmu" : "gimu");
 }
 
 /** UTF-8 bytes of text[from, to). A lone surrogate is 3 bytes, as TextEncoder writes U+FFFD. */
@@ -118,7 +124,9 @@ export async function searchChunks(
     for (let found = pattern.exec(text); found; found = pattern.exec(text)) {
       const length = found[0].length;
       if (length === 0) {
-        pattern.lastIndex = found.index + 1;
+        // On by a whole character, as a pair's second half is no place to start.
+        pattern.lastIndex =
+          found.index + ((text.codePointAt(found.index) ?? 0) > 0xffff ? 2 : 1);
         if (found.index >= text.length) break;
         continue;
       }

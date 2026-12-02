@@ -91,8 +91,8 @@ function PagerBody({ doc }: ViewProps) {
   const [found, setFound] = useState<FindState>(NO_FIND);
   /** The next move shows a match: the find box keeps the keyboard. */
   const keepFocus = useRef(false);
-  const findOpen = useRef(false);
-  findOpen.current = finding;
+  /** The find state whose row is being looked up; a newer one (or closing) drops the answer. */
+  const latestFind = useRef<FindState | null>(null);
   const [message, setMessage] = useState("");
   /** A row to move to as soon as the scan has counted it. */
   const [target, setTarget] = useState<number | null>(null);
@@ -189,13 +189,14 @@ function PagerBody({ doc }: ViewProps) {
   });
 
   function onFind(state: FindState) {
+    latestFind.current = state;
     setFound(state);
     const match = state.matches[state.current];
     if (!match) return;
     void rowAt(match.byteStart).then(
       (row) => {
-        // Closed meanwhile: the rows stay where they are.
-        if (!findOpen.current) return;
+        // Closed, cleared or moved on meanwhile: the rows stay where they are.
+        if (latestFind.current !== state) return;
         keepFocus.current = true;
         setTarget(row);
       },
@@ -204,6 +205,7 @@ function PagerBody({ doc }: ViewProps) {
   }
 
   function closeFind() {
+    latestFind.current = null;
     setFinding(false);
     setFound(NO_FIND);
     focusRow.current = active;
