@@ -54,6 +54,12 @@ class FakeWorker extends EventTarget implements Worker {
   onmessageerror: Worker["onmessageerror"] = null;
   onerror: Worker["onerror"] = null;
   #alive = true;
+  /**
+   * The environment's MessageEvent when the worker was made: a message timed
+   * after the test file's DOM was torn down would otherwise be Node's event,
+   * which the DOM's EventTarget refuses.
+   */
+  readonly #Message = MessageEvent;
   /** The worker's own side: serveWorker listens here. */
   readonly #inside = new EventTarget();
 
@@ -90,7 +96,7 @@ class FakeWorker extends EventTarget implements Worker {
     if (transfer.length > 0) structuredClone(transfer, { transfer });
     setTimeout(() => {
       if (!this.#alive) return;
-      const event = new MessageEvent("message", { data });
+      const event = new this.#Message("message", { data });
       if (target === this) this.onmessage?.call(this, event);
       target.dispatchEvent(event);
     }, 0);

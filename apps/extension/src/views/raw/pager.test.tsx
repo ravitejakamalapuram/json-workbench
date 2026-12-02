@@ -294,7 +294,8 @@ describe("go to line", () => {
     await open(user);
     await user.keyboard("1500{Enter}");
     await screen.findByText('{"n":1500}');
-    expect(status()).toContain("Ln 1,500");
+    // The status bar follows the row on the next render.
+    await waitFor(() => expect(status()).toContain("Ln 1,500"));
     await waitFor(() =>
       expect(document.activeElement).toMatchObject({
         dataset: { testid: "pager-row" },
