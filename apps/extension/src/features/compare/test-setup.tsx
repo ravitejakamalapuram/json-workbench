@@ -28,7 +28,10 @@ export const spawnFake = () => {
 export async function renderCompare({
   width = 1000,
   docs = [["orders.json", "{}"]],
+  linkLeft = true,
 }: {
+  /** The first document as a linked left side, as "Compare with…" sets it; false leaves the left empty for Compare's own default. */
+  readonly linkLeft?: boolean;
   /** null measures Compare's box as the extension does. */
   readonly width?: number | null;
   readonly docs?: readonly (readonly [string, string])[];
@@ -37,6 +40,10 @@ export async function renderCompare({
   for (const [name, text] of docs) await openText(store, text, { name });
   const first = store.getState().docs[0];
   if (first) store.getState().setActiveDocument(first.id);
+  if (first && linkLeft)
+    store
+      .getState()
+      .setCompareSide("left", { kind: "doc", docId: first.id, pointer: "" });
   store.getState().setMode("compare");
   const user = userEvent.setup();
   const app = renderWithStore(

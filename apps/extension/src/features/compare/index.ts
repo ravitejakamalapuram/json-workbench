@@ -76,8 +76,9 @@ export const compareActions: readonly Action[] = [
 export const compareMode: ModePlugin = {
   id: "compare",
   label: "Compare",
-  // With nothing open the shell's empty state shows; a first paste there is the left document.
-  needsDocument: true,
+  // Its own two input boxes are the empty state: each side opens, takes a
+  // drop or paste, or tries a sample, with or without a document open.
+  needsDocument: false,
   Component: lazy(() => import("./CompareMode")),
   actions: compareActions,
 };
