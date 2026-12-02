@@ -251,6 +251,34 @@ describe("expand all", () => {
     expect(row("/customer")).toBeDefined();
   });
 
+  it.each([
+    ["wide", 1400, "Expand all"],
+    ["narrow", 400, "⊞"],
+  ])(
+    "runs from the toolbar buttons (%s)",
+    async (_width, width, expandText) => {
+      vi.stubGlobal("innerWidth", width);
+      try {
+        const user = userEvent.setup();
+        const { store } = await showTree(ORDER);
+        const Toolbar = treeView.Toolbar!;
+        renderWithStore(<Toolbar doc={store.getState().docs[0]!} />, {
+          store,
+        });
+        const expand = screen.getByRole("button", { name: "Expand all" });
+        expect(expand.textContent).toBe(expandText);
+        expect(expand.title).toMatch(/^Expand all \((Ctrl Shift E|⌘⇧E)\)$/);
+        await user.click(expand);
+        await findRow("/nested/deep/flag");
+        await user.click(screen.getByRole("button", { name: "Collapse all" }));
+        await waitFor(() => expect(row("/customer/name")).toBeUndefined());
+        expect(row("/customer")).toBeDefined();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it("stops before LIMITS.expandAllRows rows", async () => {
     // 30 objects of 400 members: opening all would show 12,031 rows.
     const record = `{${Array.from({ length: 400 }, (_, i) => `"k${i}":${i}`).join(",")}}`;
