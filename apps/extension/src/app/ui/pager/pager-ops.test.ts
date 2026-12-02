@@ -60,6 +60,7 @@ describe("the pager worker", () => {
         byteStart: 0,
         byteEnd: 1,
         text: "{",
+        textStart: 0,
       },
       {
         row: 1,
@@ -68,6 +69,7 @@ describe("the pager worker", () => {
         byteStart: 2,
         byteEnd: 10,
         text: '  "a": 1',
+        textStart: 2,
       },
       {
         row: 2,
@@ -76,6 +78,7 @@ describe("the pager worker", () => {
         byteStart: 11,
         byteEnd: 12,
         text: "}",
+        textStart: 11,
       },
     ]);
   });
@@ -83,6 +86,23 @@ describe("the pager worker", () => {
   it("drops the carriage return of a CRLF line and the BOM of the file, and nothing else", async () => {
     const { handlers } = await pager(bytes([0xef, 0xbb, 0xbf], "a\r\n\r\n﻿b"));
     expect(await texts(handlers)).toEqual(["a", "", "﻿b"]);
+  });
+
+  it("says which byte each row's text starts at, past a BOM and past a character the row before shows whole", async () => {
+    const line = "a é € 😀 z ".repeat(40);
+    const source = `\uFEFF${line}\nend\n`;
+    const all = new TextEncoder().encode(source);
+    for (const rowBytes of [5, 6, 7, 11]) {
+      const { handlers } = await pager(bytes(source), { rowBytes });
+      const rows = await handlers.rows({ first: 0, count: 500 }, ctx());
+      expect(rows[0]?.textStart).toBe(3);
+      for (const row of rows) {
+        const own = new TextEncoder().encode(row.text);
+        expect(all.subarray(row.textStart, row.textStart + own.length)).toEqual(
+          own,
+        );
+      }
+    }
   });
 
   it("shows an invalid byte as a replacement character and keeps the offsets", async () => {

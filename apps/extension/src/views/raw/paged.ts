@@ -1,9 +1,17 @@
 import { LIMITS, type DocumentModel } from "../../platform/types";
 
+type Sized = Pick<DocumentModel, "bytes" | "inEditor">;
+
 /**
- * Above LIMITS.rawEditChars Raw is the read-only pager, not the editor. The
- * test is the size the document was opened with: a document the editor
- * holds is never swapped for the pager (or back) while it is edited.
+ * Raw is the read-only pager, not the editor, above LIMITS.rawEditChars,
+ * unless the editor holds the document ("Edit anyway", or an edit made it
+ * grow): it is never swapped for the pager while it is edited. Above
+ * LIMITS.rawEditAnywayBytes it is always paged.
  */
-export const isPaged = (doc: Pick<DocumentModel, "bytes">) =>
-  doc.bytes > LIMITS.rawEditChars;
+export const isPaged = (doc: Sized) =>
+  doc.bytes > LIMITS.rawEditAnywayBytes ||
+  (doc.bytes > LIMITS.rawEditChars && doc.inEditor !== true);
+
+/** The pager may hand the document to the editor: it is JSON text the editor can take. */
+export const canEditAnyway = (doc: Pick<DocumentModel, "bytes" | "format">) =>
+  doc.format !== "yaml" && doc.bytes <= LIMITS.rawEditAnywayBytes;

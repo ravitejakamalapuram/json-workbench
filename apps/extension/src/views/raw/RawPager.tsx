@@ -1,4 +1,4 @@
-// Raw above LIMITS.rawEditChars: the document as read-only lines in the
+// Raw above LIMITS.rawEditChars (until "Edit anyway"): the document as read-only lines in the
 // shell's VirtualList. A worker counts rows once and reads the few on screen,
 // so nothing on this thread grows with the file (TARGET.md section 5).
 import {
@@ -50,26 +50,37 @@ function marksOf(
     if (match.byteStart >= row.byteEnd) break;
     const from = charIndexOf(
       row.text,
-      Math.max(0, match.byteStart - row.byteStart),
+      Math.max(0, match.byteStart - row.textStart),
     );
     const to = charIndexOf(
       row.text,
-      Math.min(row.byteEnd, match.byteEnd) - row.byteStart,
+      Math.min(row.byteEnd, match.byteEnd) - row.textStart,
     );
     if (to > from) marks.push({ from, to, current: at === current });
   }
   return marks;
 }
 
-export default function RawPager({ doc }: ViewProps) {
+type RawPagerProps = ViewProps & {
+  /** Hands the document to the editor; absent when it is too large or not JSON text. */
+  readonly onEditAnyway?: (() => void) | undefined;
+};
+
+export default function RawPager({ doc, onEditAnyway }: RawPagerProps) {
   const { status } = doc;
   // A refused or unreadable document is not read again here.
   if (status.kind === "failed")
     return <p className="raw-message">{status.message}</p>;
-  return <PagerBody key={pagerKey(doc.source)} doc={doc} />;
+  return (
+    <PagerBody
+      key={pagerKey(doc.source)}
+      doc={doc}
+      onEditAnyway={onEditAnyway}
+    />
+  );
 }
 
-function PagerBody({ doc }: ViewProps) {
+function PagerBody({ doc, onEditAnyway }: RawPagerProps) {
   const { status, source } = doc;
   const pager = usePager(source);
   const { rows, scanning, show, rowAt, rowOfLine, find } = pager;
@@ -82,6 +93,8 @@ function PagerBody({ doc }: ViewProps) {
   const [found, setFound] = useState<FindState>(NO_FIND);
   /** The next move shows a match: the find box keeps the keyboard. */
   const keepFocus = useRef(false);
+  /** The find state whose row is being looked up; a newer one (or closing) drops the answer. */
+  const latestFind = useRef<FindState | null>(null);
   const [message, setMessage] = useState("");
   /** A row to move to as soon as the scan has counted it. */
   const [target, setTarget] = useState<number | null>(null);
@@ -119,6 +132,7 @@ function PagerBody({ doc }: ViewProps) {
         goToError: (at: ParseIssue) =>
           void rowAt(at.byteOffset).then(setTarget, () => undefined),
         goToLine: () => setGoTo(true),
+        ...(onEditAnyway && { editAnyway: onEditAnyway }),
         find: () => {
           setFinding(true);
           // Already open: Mod+F goes back to its input.
@@ -129,7 +143,7 @@ function PagerBody({ doc }: ViewProps) {
       },
     });
     return () => rawState.setState(IDLE);
-  }, [rowAt]);
+  }, [rowAt, onEditAnyway]);
 
   const here = pager.row(active);
   const line = here?.line;
@@ -178,11 +192,14 @@ function PagerBody({ doc }: ViewProps) {
   });
 
   function onFind(state: FindState) {
+    latestFind.current = state;
     setFound(state);
     const match = state.matches[state.current];
     if (!match) return;
     void rowAt(match.byteStart).then(
       (row) => {
+        // Closed, cleared or moved on meanwhile: the rows stay where they are.
+        if (latestFind.current !== state) return;
         keepFocus.current = true;
         setTarget(row);
       },
@@ -191,6 +208,7 @@ function PagerBody({ doc }: ViewProps) {
   }
 
   function closeFind() {
+    latestFind.current = null;
     setFinding(false);
     setFound(NO_FIND);
     focusRow.current = active;

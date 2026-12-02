@@ -117,8 +117,23 @@ export function usePager(source: Blob) {
       query: TextQuery,
       signal: AbortSignal,
       onProgress: (count: number) => void,
-    ) => worker().call("find", { query }, { signal, onProgress }),
-    [worker],
+    ) => {
+      // Its own worker, ended on abort: a slow pattern holds no row reads up
+      // and is stopped mid-chunk.
+      const searcher = createWorkerClient<PagerOps>(spawnPagerWorker, {
+        terminable: true,
+      });
+      return searcher
+        .call("find", { source, query }, { signal, onProgress })
+        .catch((error: unknown) => {
+          // The file changed on disk: the whole document is unreadable, not just this search.
+          if (error instanceof Error && error.name === "NotReadableError")
+            fail(error);
+          throw error;
+        })
+        .finally(() => searcher.terminate());
+    },
+    [source, fail],
   );
 
   return {

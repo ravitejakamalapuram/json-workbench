@@ -30,7 +30,7 @@ packages/core   parser, scanner, structure, export; also used by packages/cli an
 
 ## Large files
 
-A document up to 2 MiB gets a memory index. Above that, a worker builds a byte-range index of the `Blob` in chunks, so the first rows appear while it scans and the rest of the file stays on disk. Raw edits up to 2 MiB and is a read-only pager above it. Whole-value work (export, copying a large value) is bounded by the memory setting and refuses above it.
+A document up to 2 MiB gets a memory index. Above that, a worker builds a byte-range index of the `Blob` in chunks, so the first rows appear while it scans and the rest of the file stays on disk. Raw edits up to 2 MiB and is a read-only pager above it, which can hand a document of up to 20 MiB to the editor on request (Edit anyway). Whole-value work (export, copying a large value) is bounded by the memory setting and refuses above it.
 
 ## Bundle budget
 

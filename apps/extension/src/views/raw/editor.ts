@@ -44,8 +44,8 @@ function byteChange(transaction: Transaction): number {
 
 /**
  * The text's size in UTF-8 bytes, which is what the document and the doc
- * engine compare with LIMITS.rawEditChars (it was a character count while the
- * field of the same name was). Kept by change, so typing never re-reads the
+ * engine compare with LIMITS.rawEditChars and LIMITS.rawEditAnywayBytes (it was
+ * a character count while the first was named for characters). Kept by change, so typing never re-reads the
  * whole text.
  */
 const textBytes = StateField.define<number>({
@@ -179,7 +179,7 @@ export type EditorOptions = {
   /** The editor lost focus. */
   readonly onBlur: () => void;
   readonly onCursor: (line: number, column: number) => void;
-  /** A change was refused because the text would pass LIMITS.rawEditChars bytes. */
+  /** A change was refused because the text would pass LIMITS.rawEditAnywayBytes bytes. */
   readonly onRefused: () => void;
 };
 
@@ -218,7 +218,7 @@ export function createEditor(
           if (
             !transaction.docChanged ||
             transaction.startState.field(textBytes) + byteChange(transaction) <=
-              LIMITS.rawEditChars
+              LIMITS.rawEditAnywayBytes
           )
             return true;
           onRefused();

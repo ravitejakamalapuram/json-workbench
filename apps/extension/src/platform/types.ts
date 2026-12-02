@@ -18,12 +18,14 @@ export const LIMITS = {
    * name it is compared with a Blob's size, in UTF-8 bytes, everywhere.
    */
   rawEditChars: 2 * MiB,
+  /** Largest text Raw edits at all: between rawEditChars and this, the pager offers "Edit anyway". */
+  rawEditAnywayBytes: 20 * MiB,
   /** One window of the Raw pager. */
   rawPageBytes: 1 * MiB,
   /** In-page "Open in Workbench" handoff through storage.session (10 MiB quota, measured in the first build). */
   handoffBytes: 8 * MiB,
-  /** "Import active tab" text in the sendMessage reply (64 MiB ceiling, measured in the first build). */
-  activeTabBytes: 32 * MiB,
+  /** The JSON page the side panel reads after a toolbar click (platform/page-source.ts). Measured in Chromium 158 on a settled page: 31 MB opens in 0.8 s and 68 MB in 1.6 s; a 106 MB page never arrived. */
+  activeTabBytes: 64 * MiB,
   /** A string expanded as embedded JSON; the main thread holds it while the worker indexes it. */
   embeddedChars: 1 * MiB,
   /** A pasted Compare side; larger inputs load from an open document instead. */
@@ -251,6 +253,8 @@ export interface DocumentModel {
   readonly markers: Readonly<Partial<Record<MarkerSource, readonly Marker[]>>>;
   /** Changed in Raw since it was opened. */
   readonly edited: boolean;
+  /** Raw holds it in the editor even above LIMITS.rawEditChars: "Edit anyway" was chosen, or an edit made it grow. */
+  readonly inEditor?: true;
 }
 
 /** Text from a paste, a page or DevTools is wrapped in a Blob the moment it arrives. */
@@ -306,8 +310,10 @@ export interface DocumentSlice {
   closeDocument(id: DocId): void;
   /** null shows the start screen in a "New tab" beside the open documents. */
   setActiveDocument(id: DocId | null): void;
-  /** Raw only, text up to LIMITS.rawEditChars: replaces `source`, sets `edited` and re-indexes in the worker. */
+  /** Raw only, text up to LIMITS.rawEditAnywayBytes: replaces `source`, sets `edited` and `inEditor` and re-indexes in the worker. */
   editDocument(id: DocId, text: string): void;
+  /** Raw shows the document in the editor from now on, whatever its size ("Edit anyway"). */
+  holdInEditor(id: DocId): void;
   /** Stops indexing; the document becomes failed with "Indexing cancelled." */
   cancelIndexing(id: DocId): void;
   /** A view found the document unreadable (its file changed on disk): disposes the index and shows `message`. The first failure stands. */

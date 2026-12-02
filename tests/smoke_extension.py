@@ -15,7 +15,7 @@ from playwright.sync_api import Page, expect, sync_playwright
 
 from e2e_support import ConsoleErrors, Steps, assert_fits, build, extension
 
-PERMISSIONS = ["sidePanel", "storage"]
+PERMISSIONS = ["activeTab", "scripting", "sidePanel", "storage"]
 ABSENT = (
     "host_permissions",
     "optional_host_permissions",
