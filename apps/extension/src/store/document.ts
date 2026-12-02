@@ -167,14 +167,23 @@ export function createDocumentSlice({
         // Bytes, as the engine and Raw count: a UTF-16 length would let
         // multi-byte text past the limit, and the toolbar would drop Format
         // and Minify for a document the editor still holds.
-        if (source.size > LIMITS.rawEditChars)
+        if (source.size > LIMITS.rawEditAnywayBytes)
           throw new TooLargeError(
             "This document is too large to edit. Raw shows it read-only.",
           );
         indexOf(doc.status)?.dispose();
-        update(id, { source, bytes: source.size, edited: true });
+        update(id, {
+          source,
+          bytes: source.size,
+          edited: true,
+          inEditor: true,
+        });
         // A YAML document's source is already its JSON conversion.
         startIndexing(id, source, indexedFormat(doc.format));
+      },
+
+      holdInEditor: (id) => {
+        if (find(id)) update(id, { inEditor: true });
       },
 
       cancelIndexing: (id) => {

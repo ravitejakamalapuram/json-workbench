@@ -256,11 +256,11 @@ describe("saving edits", () => {
   it("refuses an edit past the size limit and says so", async () => {
     const { view } = await showRaw("[1]");
     view.dispatch({
-      changes: { from: 1, insert: "1".repeat(LIMITS.rawEditChars) },
+      changes: { from: 1, insert: "1".repeat(LIMITS.rawEditAnywayBytes) },
     });
     expect(text(view)).toBe("[1]");
     expect((await screen.findByRole("status")).textContent).toBe(
-      "Raw edits stop at 2 MB. That change was not applied.",
+      "Raw edits stop at 20 MB. That change was not applied.",
     );
   });
 });
@@ -268,21 +268,21 @@ describe("saving edits", () => {
 describe("the size limit", () => {
   // The engine and RawView count UTF-8 bytes, so the editor does too: text that
   // the document would refuse must not be accepted here and then go unsaved.
-  const MiB = 1024 * 1024;
+  const MiB = 10 * 1024 * 1024;
 
   it("counts bytes, so multi-byte text stops sooner than ASCII", async () => {
     const { view } = await showRaw("[1]");
-    // 1 Mi characters of "é" are 2 MiB of UTF-8: under the limit in characters, over it in bytes.
+    // 10 Mi characters of "é" are 20 MiB of UTF-8: under the limit in characters, over it in bytes.
     view.dispatch({ changes: { from: 1, insert: "é".repeat(MiB) } });
     expect(text(view)).toBe("[1]");
     expect((await screen.findByRole("status")).textContent).toBe(
-      "Raw edits stop at 2 MB. That change was not applied.",
+      "Raw edits stop at 20 MB. That change was not applied.",
     );
   });
 
   it("accepts text up to the limit in bytes, and takes room back when text is deleted", async () => {
     const { view } = await showRaw("[1]");
-    // 3 + 2 * (1 Mi - 2) = 2 MiB - 1 bytes.
+    // 3 + 2 * (10 Mi - 2) = 20 MiB - 1 bytes.
     view.dispatch({ changes: { from: 1, insert: "é".repeat(MiB - 2) } });
     expect(text(view)).toHaveLength(MiB + 1);
     view.dispatch({ changes: { from: 1, insert: "éé" } });

@@ -13,7 +13,7 @@ import {
 import { changedBlob, GatedBlob } from "../../testing/blobs";
 import { documentFixture, fakeIndex } from "../../testing/fixtures";
 import { fakeWorker } from "../../testing/fake-worker";
-import { useAppStoreApi } from "../../store";
+import { useAppStore, useAppStoreApi } from "../../store";
 import { createTestStore, renderWithStore } from "../../testing/render";
 import { rawProblemDetails, rawView } from ".";
 import type { Handlers } from "../../platform/workers/protocol";
@@ -114,8 +114,67 @@ describe("the pager", () => {
     await screen.findByText('{"n":1}');
     await waitFor(() =>
       expect(status()).toBe(
-        "Ln 1Read only: files over 2 MB open for readingGo to line",
+        "Ln 1Read only: files over 2 MB open for readingEdit anywayGo to line",
       ),
+    );
+  });
+
+  it("hands a document up to 20 MB to the editor on Edit anyway", async () => {
+    const user = userEvent.setup();
+    const store = createTestStore();
+    const doc = large('{"n":1}', { format: "json" });
+    store.setState({ docs: [doc], activeDocId: doc.id });
+    /** The front document as the store has it now, as the shell passes it. */
+    function Front() {
+      const front = useAppStore((state) => state.docs[0]);
+      return front ? (
+        <Suspense fallback={null}>
+          <rawView.Component doc={front} />
+          {rawView.StatusBar && <rawView.StatusBar doc={front} />}
+        </Suspense>
+      ) : null;
+    }
+    renderWithStore(<Front />, { store });
+    await screen.findByText('{"n":1}');
+    const format = () =>
+      rawView.actions
+        ?.find((a) => a.id === "raw.format")
+        ?.when?.({
+          state: { ...store.getState(), view: "raw" },
+          doc: store.getState().docs[0],
+          node: undefined,
+        });
+    expect(format()).toBe(false);
+    await user.click(
+      await screen.findByRole("button", { name: "Edit anyway" }),
+    );
+    await waitFor(() =>
+      expect(document.querySelector(".cm-content")?.textContent).toBe(
+        '{"n":1}',
+      ),
+    );
+    expect(screen.queryByTestId("raw-pager")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit anyway" })).toBeNull();
+    // The document says so, so the toolbar offers Format again and Raw shown
+    // again later is the editor.
+    expect(store.getState().docs[0]?.inEditor).toBe(true);
+    expect(format()).toBe(true);
+  });
+
+  it("keeps a document over 20 MB, or one converted from YAML, read only", async () => {
+    show(large(lines(3), { bytes: LIMITS.rawEditAnywayBytes + 1 }));
+    await screen.findByText('{"n":1}');
+    await waitFor(() =>
+      expect(status()).toBe(
+        "Ln 1Read only: files over 20 MB are not editedGo to line",
+      ),
+    );
+    cleanup();
+    rawState.setState(IDLE);
+    show(large(lines(3), { id: "yaml", format: "yaml" }));
+    await screen.findByText('{"n":1}');
+    await waitFor(() =>
+      expect(status()).toBe("Ln 1Read only · converted from YAMLGo to line"),
     );
   });
 

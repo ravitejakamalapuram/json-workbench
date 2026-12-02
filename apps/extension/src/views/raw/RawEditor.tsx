@@ -19,10 +19,10 @@ import { Saver } from "./saver";
 import { spawnRawWorker } from "./spawn";
 import "./editor.css";
 
-const MB = LIMITS.rawEditChars / MiB;
+const MB = LIMITS.rawEditAnywayBytes / MiB;
 
 /**
- * The document's text in CodeMirror, editable up to LIMITS.rawEditChars. The
+ * The document's text in CodeMirror, editable up to LIMITS.rawEditAnywayBytes. The
  * editor owns the text while the user types; the document follows it 250 ms
  * later and answers with a new status, which marks the error and offers fixes.
  */

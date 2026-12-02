@@ -16,7 +16,7 @@ export type RawOps = {
 };
 
 export const rawHandlers: Handlers<RawOps> = {
-  // The editor refuses text past LIMITS.rawEditChars, so the size is bounded.
+  // The editor refuses text past LIMITS.rawEditAnywayBytes, so the size is bounded.
   format: async ({ source, pretty }) =>
     rewriteJson(await source.text(), pretty),
   fixes: ({ text, issue }) => suggestFixes(text, issue),
