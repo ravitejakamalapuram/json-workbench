@@ -70,13 +70,23 @@ export function Inputs() {
     entered.current = true;
     const closed = left.kind === "doc" && !docOf(left, docs);
     const empty = left.kind === "text" && left.text === "";
-    if (!activeDocId || !(closed || (first && empty))) return;
     // Not the document the right side already shows.
-    if (right.kind === "doc" && right.docId === activeDocId) return;
-    store
-      .getState()
-      .setCompareSide("left", { kind: "doc", docId: activeDocId, pointer: "" });
+    const usable =
+      activeDocId && !(right.kind === "doc" && right.docId === activeDocId)
+        ? activeDocId
+        : null;
+    if (closed && !usable)
+      store.getState().setCompareSide("left", { kind: "text", text: "" });
+    else if (usable && (closed || (first && empty)))
+      store
+        .getState()
+        .setCompareSide("left", { kind: "doc", docId: usable, pointer: "" });
   }, [store, left, right, docs, activeDocId]);
+  // A right side whose document closed is empty again.
+  useEffect(() => {
+    if (right.kind === "doc" && !docOf(right, docs))
+      store.getState().setCompareSide("right", { kind: "text", text: "" });
+  }, [store, right, docs]);
 
   const bytes = [sideBytes(left, docs), sideBytes(right, docs)] as const;
   const tooLarge = bytes[0] + bytes[1] > limitMb * MiB;
@@ -169,7 +179,22 @@ export function Inputs() {
   }, [store, running]);
 
   return (
-    <div className="compare-inputs" ref={box}>
+    <div
+      className="compare-inputs"
+      ref={box}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        // A drop beside the boxes fills the empty left side, else the right,
+        // as a paste does; the shell would open it in View instead.
+        const files = [...event.dataTransfer.files];
+        if (event.defaultPrevented || files.length === 0) return;
+        event.preventDefault();
+        const empty = left.kind === "text" && left.text === "";
+        onFiles(empty ? "left" : "right")(files);
+      }}
+    >
       <div className="compare-toolbar">
         <h2 id="compare-title" className="compare-title">
           Compare

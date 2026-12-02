@@ -95,6 +95,8 @@ export function SideBox(props: SideBoxProps) {
   return (
     <div
       className="compare-box"
+      role="group"
+      aria-label={title}
       data-testid={`compare-${side}`}
       data-invalid={
         state.kind === "invalid" || state.kind === "failed" ? "" : undefined

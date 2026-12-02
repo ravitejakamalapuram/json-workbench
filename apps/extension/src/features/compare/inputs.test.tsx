@@ -324,4 +324,31 @@ describe("Compare inputs with nothing open", () => {
       .docs.find((d) => side.kind === "doc" && d.id === side.docId);
     expect(doc?.name).toBe("before.json");
   });
+
+  it("names each box, so the two Open file buttons can be told apart", async () => {
+    await renderCompare({ docs: [] });
+    expect(screen.getByRole("group", { name: "Left" })).toBeDefined();
+    expect(screen.getByRole("group", { name: "Right" })).toBeDefined();
+  });
+
+  it("opens a file dropped beside the boxes as the empty left side", async () => {
+    const { store } = await renderCompare({ docs: [] });
+    const file = new File([LEFT], "before.json", { type: "application/json" });
+    fireEvent.drop(screen.getByTestId("compare-run"), {
+      dataTransfer: { files: [file], types: ["Files"] },
+    });
+    expect(store.getState().mode).toBe("compare");
+    expect(store.getState().compareLeft.kind).toBe("doc");
+  });
+
+  it("empties a side whose document closes with nothing else open", async () => {
+    const { store } = await renderCompare({ docs: [["orders.json", LEFT]] });
+    await left().findByText("Valid");
+    const [doc] = store.getState().docs;
+    act(() => store.getState().closeDocument(doc!.id));
+    await waitFor(() =>
+      expect(store.getState().compareLeft).toEqual({ kind: "text", text: "" }),
+    );
+    expect(left().getByRole("button", { name: "Try a sample" })).toBeDefined();
+  });
 });
