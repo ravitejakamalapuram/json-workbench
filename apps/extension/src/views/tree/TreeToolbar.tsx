@@ -1,8 +1,51 @@
 import { useEffect, useRef } from "react";
+import { IS_MAC, runAction } from "../../app/actions";
 import { Button } from "../../app/ui/Button";
+import { shortcutLabel } from "../../app/ui/Kbd";
 import type { ViewProps } from "../../platform/types";
+import { useAppStoreApi } from "../../store";
+import { TREE_ACTIONS, treeActions } from "./actions";
 import { SearchBar, SEARCH_ROW_ID, useInlineSearch } from "./SearchBar";
 import { focusSearch, patchSearch, useSearch } from "./search";
+
+const GLYPHS: Readonly<Record<string, string>> = {
+  [TREE_ACTIONS.expandAll]: "⊞",
+  [TREE_ACTIONS.collapseAll]: "⊟",
+};
+
+/**
+ * Expand all and Collapse all, run through the registry so the buttons, the
+ * palette and Mod+Shift+E share one handler and its row cap. Glyphs, not
+ * labels: the wide toolbar does not wrap and had no room for 160 px more.
+ */
+function ExpandButtons({ doc }: ViewProps) {
+  const store = useAppStoreApi();
+  return treeActions
+    .filter(({ id }) => id in GLYPHS)
+    .map((action) => (
+      <button
+        key={action.id}
+        type="button"
+        className="tree-search-option"
+        aria-label={action.label}
+        title={
+          action.label +
+          (action.shortcut
+            ? ` (${shortcutLabel(action.shortcut, IS_MAC)})`
+            : "")
+        }
+        onClick={() =>
+          void runAction(action, {
+            state: store.getState(),
+            doc,
+            node: undefined,
+          })
+        }
+      >
+        {GLYPHS[action.id]}
+      </button>
+    ));
+}
 
 /** The search inline when the toolbar has room for it, else a button for the search row under the toolbar. */
 export function TreeToolbar({ doc }: ViewProps) {
@@ -22,19 +65,29 @@ export function TreeToolbar({ doc }: ViewProps) {
   }, [open]);
 
   if (!index) return null;
-  if (inline) return <SearchBar index={index} layout="inline" />;
+  const expand = <ExpandButtons doc={doc} />;
+  if (inline)
+    return (
+      <>
+        <SearchBar index={index} layout="inline" />
+        {expand}
+      </>
+    );
   return (
-    <Button
-      ref={button}
-      aria-expanded={open}
-      aria-controls={open ? SEARCH_ROW_ID : undefined}
-      onClick={() =>
-        open
-          ? patchSearch(index, { open: false, onlyMatches: false })
-          : focusSearch(index)
-      }
-    >
-      Search
-    </Button>
+    <>
+      {expand}
+      <Button
+        ref={button}
+        aria-expanded={open}
+        aria-controls={open ? SEARCH_ROW_ID : undefined}
+        onClick={() =>
+          open
+            ? patchSearch(index, { open: false, onlyMatches: false })
+            : focusSearch(index)
+        }
+      >
+        Search
+      </Button>
+    </>
   );
 }
