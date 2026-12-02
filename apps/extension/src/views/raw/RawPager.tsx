@@ -16,26 +16,17 @@ import type { ParseIssue, ViewProps } from "../../platform/types";
 import { useAppStoreApi } from "../../store";
 import { FindBar, type FindState } from "./FindBar";
 import { GoToLine, linesText } from "./GoToLine";
-import { PagerRow, type Mark } from "./PagerRow";
-import type { PagerRow as Row } from "./pager-ops";
-import { charIndexOf, type TextMatch } from "./text-search";
+import { PagerRow, type Mark } from "../../app/ui/pager/PagerRow";
+import type { PagerRow as Row } from "../../app/ui/pager/pager-ops";
+import { charIndexOf, type TextMatch } from "../../app/ui/pager/text-search";
 import { IDLE, rawState } from "./raw-state";
-import { usePager } from "./use-pager";
+import { pagerKey, usePager } from "../../app/ui/pager/use-pager";
 import "./pager.css";
 
 /** Rows of context left around a row that is jumped to. */
 const CONTEXT = 4;
 /** The jump target of End while the scan still counts: whatever the last row turns out to be. */
 const TO_END = Number.MAX_SAFE_INTEGER;
-
-const keys = new WeakMap<Blob, number>();
-let lastKey = 0;
-/** A fresh pager for every source: a YAML conversion replaces it, and old rows mean nothing. */
-function keyOf(source: Blob): number {
-  const key = keys.get(source) ?? ++lastKey;
-  keys.set(source, key);
-  return key;
-}
 
 const NO_FIND: FindState = { matches: [], current: -1 };
 
@@ -81,7 +72,11 @@ export default function RawPager({ doc, onEditAnyway }: RawPagerProps) {
   if (status.kind === "failed")
     return <p className="raw-message">{status.message}</p>;
   return (
-    <PagerBody key={keyOf(doc.source)} doc={doc} onEditAnyway={onEditAnyway} />
+    <PagerBody
+      key={pagerKey(doc.source)}
+      doc={doc}
+      onEditAnyway={onEditAnyway}
+    />
   );
 }
 

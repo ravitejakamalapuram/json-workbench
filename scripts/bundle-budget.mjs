@@ -36,6 +36,8 @@ export const LIMITS = {
     "features-jwt": 4,
     "features-query": 4,
     "features-yaml": 2,
+    // The pager rows (app/ui/pager) that Raw and Compare both draw: 1.2 KB measured.
+    "app-ui": 2,
     shared: 1,
     "views-raw": 123,
     "worker-compare": 19,

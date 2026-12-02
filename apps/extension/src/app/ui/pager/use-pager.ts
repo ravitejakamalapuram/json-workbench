@@ -2,8 +2,8 @@
 // already usable, and the few rows around the screen. Nothing here holds more
 // than a screenful of text (TARGET.md section 5).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createWorkerClient } from "../../platform/workers/client";
-import type { WorkerClient } from "../../platform/workers/protocol";
+import { createWorkerClient } from "../../../platform/workers/client";
+import type { WorkerClient } from "../../../platform/workers/protocol";
 import type { PagerOps, PagerRow } from "./pager-ops";
 import type { TextQuery } from "./text-search";
 import { spawnPagerWorker } from "./pager-spawn";
@@ -13,6 +13,15 @@ const KEEP_ROWS = 300;
 
 const isAbort = (error: unknown) =>
   error instanceof Error && error.name === "AbortError";
+
+const keys = new WeakMap<Blob, number>();
+let lastKey = 0;
+/** A React key per source: a new Blob (a YAML conversion, a save) needs a fresh pager, as old rows mean nothing. */
+export function pagerKey(source: Blob): number {
+  const key = keys.get(source) ?? ++lastKey;
+  keys.set(source, key);
+  return key;
+}
 
 export function usePager(source: Blob) {
   const [counted, setCounted] = useState({ rows: 0, lines: 0 });
