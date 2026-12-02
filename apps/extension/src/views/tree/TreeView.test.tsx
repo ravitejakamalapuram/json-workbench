@@ -276,6 +276,17 @@ describe("expand all", () => {
     }
   });
 
+  it("starts a new pass when the rows changed while one ran", async () => {
+    await showTree(ORDER);
+    await act(async () => {
+      const first = runAction(action("tree.expandAll"), ctx());
+      await runAction(action("tree.collapseAll"), ctx());
+      await runAction(action("tree.expandAll"), ctx());
+      await first;
+    });
+    await findRow("/nested/deep/flag");
+  });
+
   it("stops before LIMITS.expandAllRows rows", async () => {
     // 30 objects of 400 members: opening all would show 12,031 rows.
     const record = `{${Array.from({ length: 400 }, (_, i) => `"k${i}":${i}`).join(",")}}`;

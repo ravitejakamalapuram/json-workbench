@@ -358,12 +358,23 @@ export function createTreeModel(
     return tree === before ? "blocked" : "capped";
   }
 
-  /** A second Expand all while one runs (a double click) joins it, so both report how it ended. */
-  let expanding: Promise<ExpandStop> | undefined;
+  /**
+   * A second Expand all while one runs (a double click) joins it, so both
+   * report how it ended. Not once the rows changed meanwhile: that pass will
+   * discard its result, so a new one starts.
+   */
+  let expanding: { from: OpenNode | null; done: Promise<ExpandStop> } | null =
+    null;
   function expandAllOnce(): Promise<ExpandStop> {
-    return (expanding ??= expandAll().finally(() => {
-      expanding = undefined;
-    }));
+    if (expanding?.from === root) return expanding.done;
+    const pass = {
+      from: root,
+      done: expandAll().finally(() => {
+        if (expanding === pass) expanding = null;
+      }),
+    };
+    expanding = pass;
+    return pass.done;
   }
 
   function collapseAll() {
