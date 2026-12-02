@@ -31,6 +31,7 @@ function fakeState(doc: Partial<DocumentModel>) {
     format: "json",
     source: new Blob(['{"a":1}']),
     edited: false,
+    status: { kind: "ready" },
     ...doc,
   } as DocumentModel;
   const markSaved = vi.fn();
@@ -124,5 +125,34 @@ describe("saveDocument", () => {
     expect(await saveDocument(state, "doc-1")).toBe(true);
     expect(download).toHaveBeenCalledWith(source, "orders.json");
     expect(markSaved).toHaveBeenCalledWith("doc-1", source, "orders.json");
+  });
+
+  it("keeps a YAML input's name while it still holds the YAML text", async () => {
+    const download = vi
+      .spyOn(saveFile, "saveFile")
+      .mockImplementation(() => {});
+    const { state, source } = fakeState({
+      name: "config.yaml",
+      format: "yaml",
+      status: { kind: "failed", message: "bad YAML" },
+    });
+    await saveDocument(state, "doc-1");
+    expect(download).toHaveBeenCalledWith(source, "config.yaml");
+  });
+
+  it("runs one save per document at a time", async () => {
+    const { handle } = fakeHandle("orders.json");
+    let answer: (h: FileSystemFileHandle) => void = () => {};
+    const pick = vi.fn(
+      () => new Promise<FileSystemFileHandle>((resolve) => (answer = resolve)),
+    );
+    vi.stubGlobal("showSaveFilePicker", pick);
+    const { state, markSaved } = fakeState({});
+    const first = saveDocument(state, "doc-1");
+    const second = saveDocument(state, "doc-1");
+    answer(handle);
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(pick).toHaveBeenCalledOnce();
+    expect(markSaved).toHaveBeenCalledOnce();
   });
 });

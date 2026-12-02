@@ -106,6 +106,7 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
                 void import("../export/save-doc")
                   .then((m) => m.saveDocument(store.getState(), closingDoc.id))
                   .then((saved) => saved && close(closingDoc.id))
+                  .catch(console.error)
               }
             >
               Save
