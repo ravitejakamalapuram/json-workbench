@@ -284,6 +284,18 @@ describe("Compare result, identical (c3)", () => {
   );
 });
 
+describe("Compare result, identical (c3), linked tab", () => {
+  it("clears the note when a linked tab is edited since the run", async () => {
+    const { store } = await compared('{"a":1}', '{"a":1}');
+    await screen.findByText("The two documents have the same 2 values.");
+    const [doc] = store.getState().docs;
+    act(() => store.getState().editDocument(doc!.id, '{"a":2}'));
+    await waitFor(() =>
+      expect(store.getState().compareStatus.kind).toBe("idle"),
+    );
+  });
+});
+
 describe("Compare result, identical (c3), keys", () => {
   it("clears the note with Escape or the palette action", async () => {
     const { user, store } = await compared('{"a":1}', '{"a":1}');

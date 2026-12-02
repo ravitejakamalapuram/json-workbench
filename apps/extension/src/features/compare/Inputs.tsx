@@ -8,7 +8,12 @@ import { useActionList } from "../../app/ui/actions-context";
 import { Button } from "../../app/ui/Button";
 import { Kbd } from "../../app/ui/Kbd";
 import { sizeText } from "../../platform/doc/size-text";
-import { OPEN_ACCEPT } from "../../platform/formats";
+import {
+  detectFormat,
+  indexedFormat,
+  OPEN_ACCEPT,
+  SNIFF_BYTES,
+} from "../../platform/formats";
 import { LIMITS, MiB } from "../../platform/types";
 import { useAppStore, useAppStoreApi } from "../../store";
 import type { CompareSide } from "../../store/compare";
@@ -99,9 +104,18 @@ export function Inputs({
   useEffect(() => {
     if (!identical) ran.current = null;
     else if (!ran.current) ran.current = { left, right };
-    else if (ran.current.left !== left || ran.current.right !== right)
+    else if (
+      ran.current.left !== left ||
+      ran.current.right !== right ||
+      // A linked tab edited since the run.
+      (status.kind === "done" &&
+        (["left", "right"] as const).some((name) => {
+          const doc = docOf(name === "left" ? left : right, docs);
+          return doc !== undefined && doc.source !== status.compared[name];
+        }))
+    )
       store.getState().resetCompare();
-  }, [store, identical, left, right]);
+  }, [store, identical, left, right, docs, status]);
 
   const bytes = [sideBytes(left, docs), sideBytes(right, docs)] as const;
   const tooLarge = bytes[0] + bytes[1] > limitMb * MiB;
@@ -124,7 +138,14 @@ export function Inputs({
 
   // A tab picked for a side, small enough to be text, is copied into the box
   // to edit there; a larger one, or one still opening, stays a read-only link.
+  const picks = useRef({ left: 0, right: 0 });
+  // The tab each side's text was copied from, while that text is unchanged.
+  const copied = useRef<{
+    left?: { docId: string; text: string };
+    right?: { docId: string; text: string };
+  }>({});
   function pick(side: "left" | "right", docId: string) {
+    const ticket = ++picks.current[side];
     const state = store.getState();
     const doc = state.docs.find((d) => d.id === docId);
     const link = { kind: "doc", docId, pointer: "" } as const;
@@ -136,13 +157,26 @@ export function Inputs({
       state.setCompareSide(side, link);
       return;
     }
-    void doc.source.text().then((text) => {
-      // Unless the side changed while the text was read.
+    const settle = (text: string | null) => {
+      // Unless the side changed, or was picked again, while the text was read.
       const now = store.getState();
       const before = side === "left" ? state.compareLeft : state.compareRight;
       const after = side === "left" ? now.compareLeft : now.compareRight;
-      if (after === before) now.setCompareSide(side, { kind: "text", text });
-    });
+      if (after !== before || picks.current[side] !== ticket) return;
+      // Copied text is sniffed for its format; one that would read differently
+      // (a one-record JSONL tab reads as JSON) stays a link.
+      const same =
+        text !== null &&
+        indexedFormat(detectFormat("", text.slice(0, SNIFF_BYTES))) ===
+          indexedFormat(doc.format);
+      if (!same) {
+        now.setCompareSide(side, link);
+        return;
+      }
+      copied.current[side] = { docId, text };
+      now.setCompareSide(side, { kind: "text", text });
+    };
+    doc.source.text().then(settle, () => settle(null));
   }
   const setSide = (side: "left" | "right") => (value: CompareSide) =>
     value.kind === "doc"
@@ -187,8 +221,13 @@ export function Inputs({
       }),
   });
 
-  const leftDoc = docOf(left, docs);
-  const suggestion = [...docs].reverse().find((d) => d.id !== leftDoc?.id);
+  const leftCopy = copied.current.left;
+  const leftId =
+    docOf(left, docs)?.id ??
+    (left.kind === "text" && leftCopy?.text === left.text
+      ? leftCopy.docId
+      : undefined);
+  const suggestion = [...docs].reverse().find((d) => d.id !== leftId);
   const openSettings = () => {
     const state = store.getState();
     const ctx = { state, doc: undefined, node: undefined };

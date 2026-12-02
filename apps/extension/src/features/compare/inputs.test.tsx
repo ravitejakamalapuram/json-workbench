@@ -407,4 +407,31 @@ describe("Compare inputs with nothing open", () => {
     act(() => paste(LEFT));
     expect(store.getState().compareLeft).toEqual({ kind: "text", text: LEFT });
   });
+
+  it("does not suggest the tab the left side was copied from", async () => {
+    await renderCompare({ docs: [["orders.json", LEFT]], linkLeft: false });
+    await waitFor(() =>
+      expect(
+        (left().getByLabelText("Left JSON") as HTMLTextAreaElement).value,
+      ).toBe(LEFT),
+    );
+    expect(
+      right().queryByRole("button", { name: "Use orders.json" }),
+    ).toBeNull();
+  });
+
+  it("keeps a one-record JSONL tab linked, so it is not read as JSON", async () => {
+    const { store } = await renderCompare({
+      docs: [["events.jsonl", '{"a":1}\n']],
+      linkLeft: false,
+    });
+    const [doc] = store.getState().docs;
+    await waitFor(() =>
+      expect(store.getState().compareLeft).toEqual({
+        kind: "doc",
+        docId: doc!.id,
+        pointer: "",
+      }),
+    );
+  });
 });
