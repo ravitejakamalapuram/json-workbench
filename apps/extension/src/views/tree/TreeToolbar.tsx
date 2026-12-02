@@ -2,14 +2,16 @@ import { useEffect, useRef } from "react";
 import { IS_MAC, runAction } from "../../app/actions";
 import { Button } from "../../app/ui/Button";
 import { shortcutLabel } from "../../app/ui/Kbd";
-import type { Action, ViewProps } from "../../platform/types";
+import type { ViewProps } from "../../platform/types";
 import { useAppStoreApi } from "../../store";
 import { TREE_ACTIONS, treeActions } from "./actions";
 import { SearchBar, SEARCH_ROW_ID, useInlineSearch } from "./SearchBar";
 import { focusSearch, patchSearch, useSearch } from "./search";
 
-const EXPAND = treeActions.find(({ id }) => id === TREE_ACTIONS.expandAll)!;
-const COLLAPSE = treeActions.find(({ id }) => id === TREE_ACTIONS.collapseAll)!;
+const GLYPHS: Readonly<Record<string, string>> = {
+  [TREE_ACTIONS.expandAll]: "⊞",
+  [TREE_ACTIONS.collapseAll]: "⊟",
+};
 
 /**
  * Expand all and Collapse all, run through the registry so the buttons, the
@@ -18,16 +20,20 @@ const COLLAPSE = treeActions.find(({ id }) => id === TREE_ACTIONS.collapseAll)!;
  */
 function ExpandButtons({ doc }: ViewProps) {
   const store = useAppStoreApi();
-  const button = (action: Action, glyph: string) => {
-    const tip = action.shortcut
-      ? `${action.label} (${shortcutLabel(action.shortcut, IS_MAC)})`
-      : action.label;
-    return (
+  return treeActions
+    .filter(({ id }) => id in GLYPHS)
+    .map((action) => (
       <button
+        key={action.id}
         type="button"
         className="tree-search-option"
         aria-label={action.label}
-        title={tip}
+        title={
+          action.label +
+          (action.shortcut
+            ? ` (${shortcutLabel(action.shortcut, IS_MAC)})`
+            : "")
+        }
         onClick={() =>
           void runAction(action, {
             state: store.getState(),
@@ -36,16 +42,9 @@ function ExpandButtons({ doc }: ViewProps) {
           })
         }
       >
-        {glyph}
+        {GLYPHS[action.id]}
       </button>
-    );
-  };
-  return (
-    <>
-      {button(EXPAND, "⊞")}
-      {button(COLLAPSE, "⊟")}
-    </>
-  );
+    ));
 }
 
 /** The search inline when the toolbar has room for it, else a button for the search row under the toolbar. */

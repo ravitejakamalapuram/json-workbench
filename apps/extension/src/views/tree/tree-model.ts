@@ -363,18 +363,15 @@ export function createTreeModel(
    * report how it ended. Not once the rows changed meanwhile: that pass will
    * discard its result, so a new one starts.
    */
-  let expanding: { from: OpenNode | null; done: Promise<ExpandStop> } | null =
-    null;
+  let expanding: Promise<ExpandStop> | undefined;
+  let expandingFrom: OpenNode | null = null;
   function expandAllOnce(): Promise<ExpandStop> {
-    if (expanding?.from === root) return expanding.done;
-    const pass = {
-      from: root,
-      done: expandAll().finally(() => {
-        if (expanding === pass) expanding = null;
-      }),
-    };
-    expanding = pass;
-    return pass.done;
+    if (expanding && expandingFrom === root) return expanding;
+    expandingFrom = root;
+    const pass = expandAll().finally(() => {
+      if (expanding === pass) expanding = undefined;
+    });
+    return (expanding = pass);
   }
 
   function collapseAll() {
