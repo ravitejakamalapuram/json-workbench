@@ -323,6 +323,22 @@ describe("expand all, at its limit", () => {
     expect(notice()).toBe("Expand all stopped at 10,000 rows.");
   });
 
+  it("joins a double click that starts with the root row closed", async () => {
+    const user = userEvent.setup();
+    const record = `{${Array.from({ length: 400 }, (_, i) => `"k${i}":${i}`).join(",")}}`;
+    await showWithStatus(`[${Array(30).fill(record).join(",")}]`);
+    await user.click(row("")!.querySelector(".tree-toggle")!);
+    await waitFor(() => expect(row("/0")).toBeUndefined());
+    // The second click lands once the first has opened the root row.
+    await act(async () => {
+      const first = runAction(action("tree.expandAll"), ctx());
+      await findRow("/0");
+      await runAction(action("tree.expandAll"), ctx());
+      await first;
+    });
+    expect(notice()).toBe("Expand all stopped at 10,000 rows.");
+  });
+
   it("says where it stopped", async () => {
     // 30 objects of 400 members: opening all would show 12,031 rows.
     const record = `{${Array.from({ length: 400 }, (_, i) => `"k${i}":${i}`).join(",")}}`;

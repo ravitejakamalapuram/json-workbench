@@ -365,7 +365,10 @@ export function createTreeModel(
    */
   let expanding: Promise<ExpandStop> | undefined;
   let expandingFrom: OpenNode | null = null;
-  function expandAllOnce(): Promise<ExpandStop> {
+  async function expandAllOnce(): Promise<ExpandStop> {
+    // Open a closed root first: the pass starts from the open one, so that is
+    // the root a later click has to compare with.
+    if (!root) await expand([]);
     if (expanding && expandingFrom === root) return expanding;
     expandingFrom = root;
     const pass = expandAll().finally(() => {
