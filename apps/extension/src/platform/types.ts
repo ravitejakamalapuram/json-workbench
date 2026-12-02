@@ -304,7 +304,8 @@ export interface DocumentSlice {
   openDocument(request: OpenRequest): DocId;
   /** Disposes the index first, so its worker ends. */
   closeDocument(id: DocId): void;
-  setActiveDocument(id: DocId): void;
+  /** null shows the start screen in a "New tab" beside the open documents. */
+  setActiveDocument(id: DocId | null): void;
   /** Raw only, text up to LIMITS.rawEditChars: replaces `source`, sets `edited` and re-indexes in the worker. */
   editDocument(id: DocId, text: string): void;
   /** Stops indexing; the document becomes failed with "Indexing cancelled." */
