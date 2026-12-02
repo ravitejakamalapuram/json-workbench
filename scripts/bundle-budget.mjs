@@ -27,6 +27,8 @@ export const LIMITS = {
     app: 2,
     "app-export": 2,
     "app-settings": 2,
+    // PageImport: reading the JSON page in front into the side panel (1.2 KB measured).
+    "app-shell": 2,
     background: 1,
     // 9 until the review fixes (typed card labels, focus on a stand-in tab
     // stop, the selected-values note): 9.04 KB measured.

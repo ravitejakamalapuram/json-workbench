@@ -29,15 +29,22 @@ describe("manifest policy", () => {
     ]);
   });
 
-  it("allows exactly the side panel and storage permissions", () => {
-    expect(source.permissions).toEqual(["sidePanel", "storage"]);
-    for (const extra of ["activeTab", "scripting", "debugger"]) {
+  it("allows exactly the side panel, storage, activeTab and scripting permissions", () => {
+    expect(source.permissions).toEqual([
+      "sidePanel",
+      "storage",
+      "activeTab",
+      "scripting",
+    ]);
+    for (const extra of ["tabs", "debugger", "<all_urls>"]) {
       expect(
         manifestProblems({
           ...source,
           permissions: [...source.permissions, extra],
         }),
-      ).toEqual(["permissions must be sidePanel, storage"]);
+      ).toEqual([
+        "permissions must be sidePanel, storage, activeTab, scripting",
+      ]);
     }
   });
 
