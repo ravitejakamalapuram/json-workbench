@@ -74,7 +74,7 @@ describe("Compare inputs (c1)", () => {
   });
 
   it("offers the most recent other tab for the right side", async () => {
-    const { user, store } = await renderCompare({
+    const { user } = await renderCompare({
       docs: [
         ["orders.json", LEFT],
         ["orders-v2.json", RIGHT],
@@ -83,12 +83,8 @@ describe("Compare inputs (c1)", () => {
     await user.click(
       right().getByRole("button", { name: "Use orders-v2.json" }),
     );
-    const id = store.getState().docs[1]!.id;
-    expect(store.getState().compareRight).toEqual({
-      kind: "doc",
-      docId: id,
-      pointer: "",
-    });
+    // Copied into the box, to edit there.
+    await waitFor(() => expect(rightBox().value).toBe(RIGHT));
     await waitFor(() => expect(runButton().disabled).toBe(false));
   });
 
@@ -272,5 +268,170 @@ describe("Compare inputs, too large (c5)", () => {
     fireEvent.change(rightBox(), { target: { value: '{"a":1}' } });
     expect(statusLine().textContent).not.toBe("Nothing loaded");
     await waitFor(() => expect(runButton().disabled).toBe(false));
+  });
+});
+
+describe("Compare inputs with nothing open", () => {
+  it("shows both boxes, each with Open file and Try a sample", async () => {
+    await renderCompare({ docs: [] });
+    expect(screen.queryByText("Drop a file to start")).toBeNull();
+    for (const box of [left(), right()]) {
+      expect(box.getByRole("button", { name: "Open file…" })).toBeDefined();
+      expect(box.getByRole("button", { name: "Try a sample" })).toBeDefined();
+      expect(box.getByRole("option", { name: "Open file…" })).toBeDefined();
+    }
+    expect(runButton().disabled).toBe(true);
+  });
+
+  it("fills each side from its own sample, then compares", async () => {
+    const { user } = await renderCompare({ docs: [] });
+    await user.click(left().getByRole("button", { name: "Try a sample" }));
+    await user.click(right().getByRole("button", { name: "Try a sample" }));
+    expect(
+      (left().getByLabelText("Left JSON") as HTMLTextAreaElement).value,
+    ).toContain('"status": "paid"');
+    expect(rightBox().value).toContain('"status": "refunded"');
+    await waitFor(() => expect(runButton().disabled).toBe(false));
+    await user.click(runButton());
+    expect(await screen.findByText(/refunded/)).toBeDefined();
+  });
+
+  it("puts a page paste on the empty left side first, then the right", async () => {
+    const { store } = await renderCompare({ docs: [] });
+    act(() => paste(LEFT));
+    expect(store.getState().compareLeft).toEqual({ kind: "text", text: LEFT });
+    act(() => paste(RIGHT));
+    expect(store.getState().compareRight).toEqual({
+      kind: "text",
+      text: RIGHT,
+    });
+  });
+
+  it("opens a file dropped on the left box as the left side", async () => {
+    const { store } = await renderCompare({ docs: [] });
+    const file = new File([LEFT], "before.json", { type: "application/json" });
+    fireEvent.drop(screen.getByTestId("compare-left"), {
+      dataTransfer: { files: [file], types: ["Files"] },
+    });
+    const side = store.getState().compareLeft;
+    expect(side.kind).toBe("doc");
+    const doc = store
+      .getState()
+      .docs.find((d) => side.kind === "doc" && d.id === side.docId);
+    expect(doc?.name).toBe("before.json");
+  });
+
+  it("names each box, so the two Open file buttons can be told apart", async () => {
+    await renderCompare({ docs: [] });
+    expect(screen.getByRole("group", { name: "Left" })).toBeDefined();
+    expect(screen.getByRole("group", { name: "Right" })).toBeDefined();
+  });
+
+  it("opens a file dropped beside the boxes as the empty left side", async () => {
+    const { store } = await renderCompare({ docs: [] });
+    const file = new File([LEFT], "before.json", { type: "application/json" });
+    fireEvent.drop(screen.getByTestId("compare-run"), {
+      dataTransfer: { files: [file], types: ["Files"] },
+    });
+    expect(store.getState().mode).toBe("compare");
+    expect(store.getState().compareLeft.kind).toBe("doc");
+  });
+
+  it("empties a side whose document closes with nothing else open", async () => {
+    const { store } = await renderCompare({ docs: [["orders.json", LEFT]] });
+    await left().findByText("Valid");
+    const [doc] = store.getState().docs;
+    act(() => store.getState().closeDocument(doc!.id));
+    await waitFor(() =>
+      expect(store.getState().compareLeft).toEqual({ kind: "text", text: "" }),
+    );
+    expect(left().getByRole("button", { name: "Try a sample" })).toBeDefined();
+  });
+
+  it("copies the open document into the left box when Compare opens", async () => {
+    const { store } = await renderCompare({
+      docs: [["orders.json", LEFT]],
+      linkLeft: false,
+    });
+    await waitFor(() =>
+      expect(store.getState().compareLeft).toEqual({
+        kind: "text",
+        text: LEFT,
+      }),
+    );
+    expect(
+      (left().getByLabelText("Left JSON") as HTMLTextAreaElement).value,
+    ).toBe(LEFT);
+  });
+
+  it("copies a tab picked in the source menu, and links one above 2 MiB", async () => {
+    const { store } = await renderCompare({
+      docs: [
+        ["orders.json", LEFT],
+        ["huge.json", RIGHT],
+      ],
+    });
+    const [, huge] = store.getState().docs;
+    const select = right().getByLabelText("Right source");
+    fireEvent.change(select, { target: { value: huge!.id } });
+    await waitFor(() => expect(rightBox().value).toBe(RIGHT));
+    act(() => {
+      store.setState({
+        docs: store.getState().docs.map((d) =>
+          d.id === huge!.id
+            ? {
+                ...d,
+                source: Object.defineProperty(new Blob([RIGHT]), "size", {
+                  value: 3 * MiB,
+                }),
+              }
+            : d,
+        ),
+      });
+    });
+    fireEvent.change(right().getByLabelText("Right source"), {
+      target: { value: huge!.id },
+    });
+    expect(store.getState().compareRight).toEqual({
+      kind: "doc",
+      docId: huge!.id,
+      pointer: "",
+    });
+  });
+
+  it("treats a left box of only whitespace as empty for a page paste", async () => {
+    const { store } = await renderCompare({ docs: [] });
+    act(() =>
+      store.getState().setCompareSide("left", { kind: "text", text: " \n" }),
+    );
+    act(() => paste(LEFT));
+    expect(store.getState().compareLeft).toEqual({ kind: "text", text: LEFT });
+  });
+
+  it("does not suggest the tab the left side was copied from", async () => {
+    await renderCompare({ docs: [["orders.json", LEFT]], linkLeft: false });
+    await waitFor(() =>
+      expect(
+        (left().getByLabelText("Left JSON") as HTMLTextAreaElement).value,
+      ).toBe(LEFT),
+    );
+    expect(
+      right().queryByRole("button", { name: "Use orders.json" }),
+    ).toBeNull();
+  });
+
+  it("keeps a one-record JSONL tab linked, so it is not read as JSON", async () => {
+    const { store } = await renderCompare({
+      docs: [["events.jsonl", '{"a":1}\n']],
+      linkLeft: false,
+    });
+    const [doc] = store.getState().docs;
+    await waitFor(() =>
+      expect(store.getState().compareLeft).toEqual({
+        kind: "doc",
+        docId: doc!.id,
+        pointer: "",
+      }),
+    );
   });
 });

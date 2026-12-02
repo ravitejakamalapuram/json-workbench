@@ -3,14 +3,20 @@ import { useAppStore, useAppStoreApi } from "../../store";
 import { Button } from "../ui/Button";
 import { Kbd } from "../ui/Kbd";
 import { Modal } from "../ui/Modal";
+import { saveDoc } from "./actions";
 
 /**
  * Open documents as a list of buttons, each with its own close button (a
  * close control inside an ARIA tab would be a nested interactive element),
  * and the command palette's button on the right. Closing a document whose
  * text was edited offers to save it first: its edits live only in memory.
+ *
+ * "+ New" shows the start screen in a "New tab" (no active document), so
+ * paste and the sample are one click away, not only the file picker. The tab
+ * is not a document: whatever opens from it takes its place, and it is never
+ * saved or listed in recents.
  */
-export function TabStrip({ openFile }: { readonly openFile: () => void }) {
+export function TabStrip() {
   const docs = useAppStore((state) => state.docs);
   const activeDocId = useAppStore((state) => state.activeDocId);
   const setActiveDocument = useAppStore((state) => state.setActiveDocument);
@@ -18,6 +24,7 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
   const setPaletteOpen = useAppStore((state) => state.setPaletteOpen);
   const store = useAppStoreApi();
   const active = useRef<HTMLLIElement>(null);
+  const newTab = activeDocId === null;
   const [closing, setClosing] = useState<string | null>(null);
   const anyEdited = docs.some((doc) => doc.edited);
   const closingDoc = docs.find((doc) => doc.id === closing);
@@ -76,12 +83,27 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
             </button>
           </li>
         ))}
+        {newTab && (
+          <li ref={active} className="doc-tab" data-active>
+            <button type="button" className="doc-tab-name" aria-current="page">
+              New tab
+            </button>
+            <button
+              type="button"
+              className="doc-tab-close"
+              aria-label="Close New tab"
+              onClick={() => setActiveDocument(docs.at(-1)?.id ?? null)}
+            >
+              ×
+            </button>
+          </li>
+        )}
         <li>
           <button
             type="button"
             className="doc-tab-new"
-            title="Open another file"
-            onClick={openFile}
+            title="New tab: open, paste or drop JSON"
+            onClick={() => setActiveDocument(null)}
           >
             + New
           </button>
@@ -103,8 +125,7 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
             <Button
               variant="primary"
               onClick={() =>
-                void import("../export/save-doc")
-                  .then((m) => m.saveDocument(store.getState(), closingDoc.id))
+                void saveDoc(store.getState(), closingDoc.id)
                   .then((saved) => saved && close(closingDoc.id))
                   .catch(console.error)
               }

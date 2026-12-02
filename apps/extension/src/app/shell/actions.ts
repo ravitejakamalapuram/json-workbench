@@ -1,16 +1,17 @@
 // The shell's registry actions. Save and Save as use the app's Mod+S; Copy path
 // and Copy value are bound by the details panel's Selected block while it shows.
 import { inExtension, openFullTab } from "../../platform/chrome";
-import type { Action } from "../../platform/types";
+import type { Action, AppState } from "../../platform/types";
 import { openDialog } from "./session";
 
-// Loaded on first save, as the export dialog is.
+/** Save, loaded on first use as the export dialog is. */
+export const saveDoc = (state: AppState, id: string, saveAs = false) =>
+  import("../export/save-doc").then((m) => m.saveDocument(state, id, saveAs));
+
 const save =
   (saveAs: boolean): Required<Action>["run"] =>
-  async ({ state, doc }) => {
-    const { saveDocument } = await import("../export/save-doc");
-    if (doc) await saveDocument(state, doc.id, saveAs);
-  };
+  ({ state, doc }) =>
+    doc && saveDoc(state, doc.id, saveAs).then(() => {});
 
 export const shellActions: readonly Action[] = [
   {

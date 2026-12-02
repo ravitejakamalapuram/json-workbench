@@ -177,6 +177,16 @@ describe("closeDocument", () => {
     store.getState().closeDocument(first.id);
     expect(store.getState().activeDocId).toBeNull();
   });
+
+  it("keeps the New tab (no active document) when another document closes", async () => {
+    const { store, open } = setup();
+    const first = await open("a.json");
+    await open("b.json");
+    store.getState().setActiveDocument(null);
+    store.getState().closeDocument(first.id);
+    expect(store.getState().activeDocId).toBeNull();
+    expect(store.getState().docs).toHaveLength(1);
+  });
 });
 
 describe("editDocument", () => {

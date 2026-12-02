@@ -19,8 +19,10 @@ export const LIMITS = {
   // 103 until the JSONPath reference: its openers (the "?" button, the
   // examples' link, the palette action) cost 0.4 KB here; the panel and its
   // content load apart as features-query. With Compare merged in, the entry
-  // measured 104.7 KB.
-  entry: 105,
+  // measured 104.7 KB. 106 since Save: two actions, the close prompt's Save
+  // and markSaved (0.3 KB); the save code itself loads apart as app-export.
+  // With the New tab merged in, the entry measured 105.1 KB.
+  entry: 106,
   chunks: {
     app: 2,
     "app-export": 2,
