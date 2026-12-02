@@ -3,6 +3,7 @@ import { useAppStore } from "../../store";
 import { Button } from "../ui/Button";
 import { Kbd } from "../ui/Kbd";
 import { Modal } from "../ui/Modal";
+import { statusLabel } from "./format";
 
 /**
  * Open documents as a list of buttons, each with its own close button (a
@@ -46,36 +47,57 @@ export function TabStrip() {
   return (
     <nav className="tab-strip" aria-label="Documents">
       <ul className="tab-strip-list">
-        {docs.map((doc) => (
-          <li
-            key={doc.id}
-            ref={doc.id === activeDocId ? active : undefined}
-            className="doc-tab"
-            data-active={doc.id === activeDocId || undefined}
-          >
-            <button
-              type="button"
-              className="doc-tab-name"
-              aria-current={doc.id === activeDocId ? "page" : undefined}
-              onClick={() => setActiveDocument(doc.id)}
+        {docs.map((doc) => {
+          // The toolbar's status, for every open document: a ring while it
+          // loads, a dot once valid, "!" when invalid or failed (shape, not
+          // colour alone).
+          const { tone, text } = statusLabel(doc);
+          return (
+            <li
+              key={doc.id}
+              ref={doc.id === activeDocId ? active : undefined}
+              className="doc-tab"
+              data-active={doc.id === activeDocId || undefined}
             >
-              {doc.name}
-              {doc.edited && (
-                <span className="doc-tab-edited" aria-hidden="true">
-                  {" •"}
+              <button
+                type="button"
+                className="doc-tab-name"
+                aria-current={doc.id === activeDocId ? "page" : undefined}
+                title={text}
+                onClick={() => setActiveDocument(doc.id)}
+              >
+                <span
+                  className="doc-tab-status"
+                  data-tone={tone}
+                  aria-hidden="true"
+                >
+                  {tone === "danger" && "!"}
                 </span>
-              )}
-            </button>
-            <button
-              type="button"
-              className="doc-tab-close"
-              aria-label={`Close ${doc.name}`}
-              onClick={() => requestClose(doc.id, doc.edited)}
-            >
-              ×
-            </button>
-          </li>
-        ))}
+                {doc.name}
+                {tone === "danger" && (
+                  <span className="visually-hidden">
+                    {doc.status.kind === "invalid"
+                      ? ", invalid"
+                      : ", not loaded"}
+                  </span>
+                )}
+                {doc.edited && (
+                  <span className="doc-tab-edited" aria-hidden="true">
+                    {" •"}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                className="doc-tab-close"
+                aria-label={`Close ${doc.name}`}
+                onClick={() => requestClose(doc.id, doc.edited)}
+              >
+                ×
+              </button>
+            </li>
+          );
+        })}
         {newTab && (
           <li ref={active} className="doc-tab" data-active>
             <button type="button" className="doc-tab-name" aria-current="page">
