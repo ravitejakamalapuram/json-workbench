@@ -151,6 +151,9 @@
 }
 
 .compare-box-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
   font: var(--type-caption);
 }
 

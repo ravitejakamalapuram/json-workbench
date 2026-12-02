@@ -351,4 +351,21 @@ describe("Compare inputs with nothing open", () => {
     );
     expect(left().getByRole("button", { name: "Try a sample" })).toBeDefined();
   });
+
+  it("turns an open tab into an editable copy", async () => {
+    const { user, store } = await renderCompare({
+      docs: [["orders.json", LEFT]],
+    });
+    await left().findByText("Valid");
+    await user.click(left().getByRole("button", { name: "Edit a copy" }));
+    await waitFor(() =>
+      expect(store.getState().compareLeft).toEqual({
+        kind: "text",
+        text: LEFT,
+      }),
+    );
+    expect(
+      (left().getByLabelText("Left JSON") as HTMLTextAreaElement).value,
+    ).toBe(LEFT);
+  });
 });
