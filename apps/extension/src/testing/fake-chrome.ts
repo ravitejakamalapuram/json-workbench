@@ -77,15 +77,49 @@ function createFakeChrome() {
   const created: FakePanel[] = [];
   const local = fakeArea();
   const session = fakeArea(SESSION_QUOTA_BYTES);
+  const storageChanged =
+    fakeEvent<
+      [changes: Record<string, chrome.storage.StorageChange>, area: string]
+    >();
+  // Chrome tells onChanged listeners about every write to session storage.
+  const set = session.set;
+  session.set = vi.fn(async (items: Record<string, unknown>) => {
+    await set(items);
+    storageChanged.dispatch(
+      Object.fromEntries(
+        Object.entries(items).map(([key, value]) => [
+          key,
+          { newValue: structuredClone(value) },
+        ]),
+      ),
+      "session",
+    );
+  });
   const granted = new Set<string>();
   const covers = (origin: string) =>
     granted.has(origin) || granted.has("<all_urls>");
   let nextTabId = 1;
+  const onConnect = fakeEvent<[port: chrome.runtime.Port]>();
   return {
-    storage: { local, session },
+    storage: { local, session, onChanged: storageChanged },
+    action: { onClicked: fakeEvent<[tab: chrome.tabs.Tab]>() },
+    windows: {
+      getCurrent: vi.fn(async () => ({ id: 1 }) as chrome.windows.Window),
+    },
     runtime: {
       id: EXTENSION_ID,
       getURL: (path: string) => `chrome-extension://${EXTENSION_ID}/${path}`,
+      /** Every port an extension page connected; dispatched to onConnect. */
+      connect: vi.fn(({ name = "" }: { name?: string } = {}) => {
+        const port = {
+          name,
+          onDisconnect: fakeEvent<[port: unknown]>(),
+          disconnect: () => port.onDisconnect.dispatch(port),
+        };
+        onConnect.dispatch(port as unknown as chrome.runtime.Port);
+        return port;
+      }),
+      onConnect,
       sendMessage: vi.fn(async (_message: unknown): Promise<unknown> => {
         return undefined;
       }),
@@ -147,6 +181,8 @@ function createFakeChrome() {
       ),
     },
     sidePanel: {
+      open: vi.fn(async (_options: chrome.sidePanel.OpenOptions) => {}),
+      close: vi.fn(async (_options: chrome.sidePanel.CloseOptions) => {}),
       setPanelBehavior: vi.fn(
         async (_behavior: chrome.sidePanel.PanelBehavior) => {},
       ),

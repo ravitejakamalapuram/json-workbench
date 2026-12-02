@@ -31,8 +31,10 @@ The storage area is restricted to the extension's own pages and service worker; 
 
 - `sidePanel`: Used to display the extension's workbench interface in Chrome's side panel. The toolbar button opens it, and "Open in full tab" opens the same page in a tab, which needs no permission.
 - `storage`: Used for the on-device data listed in section 2.
+- `activeTab`: When you click the toolbar button on a page, Chrome lets the extension read that one tab until it navigates. The side panel uses this to open a JSON response you are viewing (an API URL, say) as a document. Pages you have not clicked the button on are never read.
+- `scripting`: Used with `activeTab` to read the text the clicked page already shows (only when the page is a JSON or plain-text response). The extension does not fetch the page's address again, sends nothing anywhere, and keeps only the site's hostname as the document's name; the text is held in memory like a pasted document.
 
-The extension declares no other permission: no host permissions, no content scripts, no access to your tabs, and no clipboard permission (a paste reaches it through the browser's own paste event). Saving a file goes through your browser's download.
+The extension declares no other permission: no host permissions, no content scripts, no access to tabs you have not clicked it on, and no clipboard permission (a paste reaches it through the browser's own paste event). Saving a file goes through your browser's download.
 
 ## 4. Third-Party Services & Analytics
 

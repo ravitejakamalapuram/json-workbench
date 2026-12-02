@@ -10,7 +10,7 @@ import { registry } from "./registry";
 const NAMESPACES: Readonly<Record<string, RegExp>> = {
   app: /^(?:Mod\+[KOS]|Mod\+Shift\+S|\?|Alt\+[1-5TRB])$/,
   tree: /^(?:Mod\+F|Mod\+Shift\+E|Alt\+Arrow(?:Up|Down|Left|Right)|Alt\+[JO]|Alt\+Shift\+C)$/,
-  raw: /^(?:Mod\+Shift\+F|Mod\+\.|Mod\+G)$/,
+  raw: /^(?:Mod\+F|Mod\+Shift\+F|Mod\+\.|Mod\+G)$/,
   table: /^Alt\+C$/,
   compare: /^(?:Mod\+Enter|Alt\+Arrow(?:Up|Down)|Alt\+O)$/,
   transform: /^Mod\+Shift\+Enter$/,
@@ -25,13 +25,19 @@ const CANONICAL =
  * matches are Compare's next and previous change and Only changes, by design
  * (docs/design/compare.md, section 8). None of these actions has a `run`; each
  * is bound by its mounted component, and the workspace mounts either the tree
- * or a mode, never both, so only one is ever available.
+ * or a mode, never both, so only one is ever available. Mod+F is Find in
+ * whichever of Tree and Raw shows: raw.find is available only while the view
+ * is Raw, and tree.search only while a tree is mounted.
  */
 const SHARED: Readonly<Record<string, readonly [string, string]>> = {
   "Alt+ArrowDown": ["tree", "compare"],
   "Alt+ArrowUp": ["tree", "compare"],
   "Alt+O": ["tree", "compare"],
+  "Mod+F": ["tree", "raw"],
 };
+
+/** Shared keys whose actions may have a `run`, because their `when` names the view that shows. */
+const VIEW_GATED: ReadonlySet<string> = new Set(["Mod+F"]);
 
 const shared = (shortcut: string, a: string, b: string) => {
   const pair = SHARED[shortcut];
@@ -73,8 +79,8 @@ export function registryProblems(r: Registry): string[] {
       .filter(
         (other) =>
           !shared(shortcut, other, id) ||
-          run ||
-          r.actions.find((a) => a.id === other)?.run,
+          (!VIEW_GATED.has(shortcut) &&
+            (run || r.actions.find((a) => a.id === other)?.run)),
       )
       .pop();
     if (taken)

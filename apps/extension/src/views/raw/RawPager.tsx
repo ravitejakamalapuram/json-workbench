@@ -1,4 +1,4 @@
-// Raw above LIMITS.rawEditChars: the document as read-only lines in the
+// Raw above LIMITS.rawEditChars (until "Edit anyway"): the document as read-only lines in the
 // shell's VirtualList. A worker counts rows once and reads the few on screen,
 // so nothing on this thread grows with the file (TARGET.md section 5).
 import {
@@ -14,10 +14,13 @@ import { VirtualList, type VirtualListHandle } from "../../app/ui/VirtualList";
 import { spacing } from "../../theme/tokens";
 import type { ParseIssue, ViewProps } from "../../platform/types";
 import { useAppStoreApi } from "../../store";
+import { FindBar, type FindState } from "./FindBar";
 import { GoToLine, linesText } from "./GoToLine";
-import { PagerRow } from "./PagerRow";
+import { PagerRow, type Mark } from "../../app/ui/pager/PagerRow";
+import type { PagerRow as Row } from "../../app/ui/pager/pager-ops";
+import { charIndexOf, type TextMatch } from "../../app/ui/pager/text-search";
 import { IDLE, rawState } from "./raw-state";
-import { usePager } from "./use-pager";
+import { pagerKey, usePager } from "../../app/ui/pager/use-pager";
 import "./pager.css";
 
 /** Rows of context left around a row that is jumped to. */
@@ -25,32 +28,73 @@ const CONTEXT = 4;
 /** The jump target of End while the scan still counts: whatever the last row turns out to be. */
 const TO_END = Number.MAX_SAFE_INTEGER;
 
-const keys = new WeakMap<Blob, number>();
-let lastKey = 0;
-/** A fresh pager for every source: a YAML conversion replaces it, and old rows mean nothing. */
-function keyOf(source: Blob): number {
-  const key = keys.get(source) ?? ++lastKey;
-  keys.set(source, key);
-  return key;
+const NO_FIND: FindState = { matches: [], current: -1 };
+
+/** The parts of the row's text that matches cover, in characters; `current` marks the match shown. */
+function marksOf(
+  row: Row | undefined,
+  { matches, current }: FindState,
+): Mark[] {
+  if (!row || !matches.length) return [];
+  // The first match that ends after the row starts.
+  let low = 0;
+  let high = matches.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if ((matches[mid] as TextMatch).byteEnd <= row.byteStart) low = mid + 1;
+    else high = mid;
+  }
+  const marks: Mark[] = [];
+  for (let at = low; at < matches.length; at += 1) {
+    const match = matches[at] as TextMatch;
+    if (match.byteStart >= row.byteEnd) break;
+    const from = charIndexOf(
+      row.text,
+      Math.max(0, match.byteStart - row.textStart),
+    );
+    const to = charIndexOf(
+      row.text,
+      Math.min(row.byteEnd, match.byteEnd) - row.textStart,
+    );
+    if (to > from) marks.push({ from, to, current: at === current });
+  }
+  return marks;
 }
 
-export default function RawPager({ doc }: ViewProps) {
+type RawPagerProps = ViewProps & {
+  /** Hands the document to the editor; absent when it is too large or not JSON text. */
+  readonly onEditAnyway?: (() => void) | undefined;
+};
+
+export default function RawPager({ doc, onEditAnyway }: RawPagerProps) {
   const { status } = doc;
   // A refused or unreadable document is not read again here.
   if (status.kind === "failed")
     return <p className="raw-message">{status.message}</p>;
-  return <PagerBody key={keyOf(doc.source)} doc={doc} />;
+  return (
+    <PagerBody
+      key={pagerKey(doc.source)}
+      doc={doc}
+      onEditAnyway={onEditAnyway}
+    />
+  );
 }
 
-function PagerBody({ doc }: ViewProps) {
+function PagerBody({ doc, onEditAnyway }: RawPagerProps) {
   const { status, source } = doc;
   const pager = usePager(source);
-  const { rows, scanning, show, rowAt, rowOfLine } = pager;
+  const { rows, scanning, show, rowAt, rowOfLine, find } = pager;
   const list = useRef<VirtualListHandle>(null);
   const box = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [range, setRange] = useState<readonly [number, number]>([0, 0]);
   const [goTo, setGoTo] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [found, setFound] = useState<FindState>(NO_FIND);
+  /** The next move shows a match: the find box keeps the keyboard. */
+  const keepFocus = useRef(false);
+  /** The find state whose row is being looked up; a newer one (or closing) drops the answer. */
+  const latestFind = useRef<FindState | null>(null);
   const [message, setMessage] = useState("");
   /** A row to move to as soon as the scan has counted it. */
   const [target, setTarget] = useState<number | null>(null);
@@ -88,10 +132,18 @@ function PagerBody({ doc }: ViewProps) {
         goToError: (at: ParseIssue) =>
           void rowAt(at.byteOffset).then(setTarget, () => undefined),
         goToLine: () => setGoTo(true),
+        ...(onEditAnyway && { editAnyway: onEditAnyway }),
+        find: () => {
+          setFinding(true);
+          // Already open: Mod+F goes back to its input.
+          box.current?.parentElement
+            ?.querySelector<HTMLElement>('[data-testid="raw-find"]')
+            ?.focus();
+        },
       },
     });
     return () => rawState.setState(IDLE);
-  }, [rowAt]);
+  }, [rowAt, onEditAnyway]);
 
   const here = pager.row(active);
   const line = here?.line;
@@ -109,7 +161,8 @@ function PagerBody({ doc }: ViewProps) {
 
   function move(to: number) {
     const row = Math.min(Math.max(0, to), Math.max(0, rows - 1));
-    focusRow.current = row;
+    if (keepFocus.current) keepFocus.current = false;
+    else focusRow.current = row;
     setActive(row);
     reveal(row);
   }
@@ -137,6 +190,29 @@ function PagerBody({ doc }: ViewProps) {
     focusRow.current = null;
     row.focus({ preventScroll: true });
   });
+
+  function onFind(state: FindState) {
+    latestFind.current = state;
+    setFound(state);
+    const match = state.matches[state.current];
+    if (!match) return;
+    void rowAt(match.byteStart).then(
+      (row) => {
+        // Closed, cleared or moved on meanwhile: the rows stay where they are.
+        if (latestFind.current !== state) return;
+        keepFocus.current = true;
+        setTarget(row);
+      },
+      () => undefined,
+    );
+  }
+
+  function closeFind() {
+    latestFind.current = null;
+    setFinding(false);
+    setFound(NO_FIND);
+    focusRow.current = active;
+  }
 
   async function goToLine(wanted: number) {
     const row = await rowOfLine(wanted);
@@ -198,6 +274,14 @@ function PagerBody({ doc }: ViewProps) {
       // One gutter width for every row, so the text lines up as the count grows.
       style={{ "--digits": String(pager.lines).length } as CSSProperties}
     >
+      {finding && (
+        <FindBar
+          find={find}
+          from={() => pager.row(active)?.byteStart ?? 0}
+          onChange={onFind}
+          onClose={closeFind}
+        />
+      )}
       {goTo && (
         <GoToLine
           lines={pager.lines}
@@ -225,6 +309,7 @@ function PagerBody({ doc }: ViewProps) {
               stop={at === stopAt}
               active={at === active}
               error={at === errorRow}
+              marks={marksOf(pager.row(at), found)}
               onSelect={setActive}
             />
           )}

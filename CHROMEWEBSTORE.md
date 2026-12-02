@@ -29,7 +29,7 @@ JSON Workbench is a local-first tool for reading and fixing JSON. Open a file, p
 
 - Tree: browse any document as a tree, search keys and values, copy a value's path, and expand JSON hidden inside a string (a double-encoded API response) into a tree of its own. Numbers keep every digit, including integers too large for a JavaScript number.
 - Raw: edit the text in a code editor. A syntax error shows its line and column with a one-click fix for common mistakes: trailing or missing commas, single quotes, unquoted keys, comments. Format and minify.
-- Large files: a large file is indexed in chunks in a background worker, so the first rows appear while the rest is still being read. Files above 2 MB open in a paged, read-only raw view.
+- Large files: a large file is indexed in chunks in a background worker, so the first rows appear while the rest is still being read. Files above 2 MB open in a paged, read-only raw view; up to 20 MB, Edit anyway opens them in the editor.
 - JWT: paste a token to read its header and payload.
 - YAML: open YAML as JSON and save JSON as YAML.
 - Export: save as JSON, JSONL, NDJSON, CSV or TSV, or save the file as it is.
@@ -41,12 +41,14 @@ No account, no analytics, no network access: the extension's pages are not allow
 
 ## 3. Permissions Justifications (Required for Review)
 
-Google review requires specific plain-English justification for each declared permission. The manifest declares these two and nothing else: no host permissions, no content scripts, no optional permissions, no DevTools page.
+Google review requires specific plain-English justification for each declared permission. The manifest declares these four and nothing else: no host permissions, no content scripts, no optional permissions, no DevTools page.
 
-| Permission  | Used in Code? | Evidence                                                                       | Required? | Risk | Plain-English Review Justification                                                                                                                                                  |
-| :---------- | :-----------: | :----------------------------------------------------------------------------- | :-------: | :--: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sidePanel` |      Yes      | `apps/extension/src/background/index.ts` (`chrome.sidePanel.setPanelBehavior`) |    Yes    | LOW  | Displays the extension interface in Chrome's side panel; the toolbar button opens it.                                                                                               |
-| `storage`   |      Yes      | `apps/extension/src/platform/storage.ts` (`chrome.storage.local`)              |    Yes    | LOW  | Keeps the theme, the memory limit, the names of the last 10 files opened and the one-time review-note flags on the device. Nothing stored leaves it; "Clear local data" removes it. |
+| Permission  | Used in Code? | Evidence                                                                        | Required? | Risk | Plain-English Review Justification                                                                                                                                                                                                     |
+| :---------- | :-----------: | :------------------------------------------------------------------------------ | :-------: | :--: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sidePanel` |      Yes      | `apps/extension/src/background/index.ts` (`chrome.sidePanel.setPanelBehavior`)  |    Yes    | LOW  | Displays the extension interface in Chrome's side panel; the toolbar button opens it.                                                                                                                                                  |
+| `activeTab` |      Yes      | `apps/extension/src/background/index.ts` (`chrome.action.onClicked`)            |    Yes    | LOW  | Lets the side panel read the page in front after you click the toolbar button on it, so a JSON response you opened (an API URL) appears as a document. It grants access to that one tab, only until it navigates, and only on a click. |
+| `scripting` |      Yes      | `apps/extension/src/platform/page-source.ts` (`chrome.scripting.executeScript`) |    Yes    | LOW  | Runs one function in that clicked tab to read the JSON text the page already shows. It runs nowhere else and never fetches the URL again.                                                                                              |
+| `storage`   |      Yes      | `apps/extension/src/platform/storage.ts` (`chrome.storage.local`)               |    Yes    | LOW  | Keeps the theme, the memory limit, the names of the last 10 files opened and the one-time review-note flags on the device. Nothing stored leaves it; "Clear local data" removes it.                                                    |
 
 ---
 

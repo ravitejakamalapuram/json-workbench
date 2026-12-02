@@ -218,28 +218,32 @@ describe("editDocument", () => {
     expect(doc(id)?.status).toMatchObject({ index: engine.opens[0]?.index });
   });
 
-  it("refuses text above LIMITS.rawEditChars", async () => {
+  it("refuses text above LIMITS.rawEditAnywayBytes", async () => {
     const { store, open } = setup();
     const { id } = await open();
     expect(() =>
-      store.getState().editDocument(id, " ".repeat(LIMITS.rawEditChars + 1)),
+      store
+        .getState()
+        .editDocument(id, " ".repeat(LIMITS.rawEditAnywayBytes + 1)),
     ).toThrow(TooLargeError);
   });
 
   it("counts the limit in UTF-8 bytes, as the engine and Raw do", async () => {
     const { store, open, doc } = setup();
     const { id } = await open();
-    // Half the limit in characters, but 2 MiB + 2 bytes: over.
-    const over = "é".repeat(LIMITS.rawEditChars / 2 + 1);
+    // Half the limit in characters, but 2 bytes over it.
+    const over = "é".repeat(LIMITS.rawEditAnywayBytes / 2 + 1);
     expect(() => store.getState().editDocument(id, over)).toThrow(
       TooLargeError,
     );
     // A refused edit leaves the document as it was.
     expect(doc(id)?.edited).toBe(false);
     // Exactly the limit in bytes is accepted.
-    store.getState().editDocument(id, "é".repeat(LIMITS.rawEditChars / 2));
+    store
+      .getState()
+      .editDocument(id, "é".repeat(LIMITS.rawEditAnywayBytes / 2));
     expect(doc(id)).toMatchObject({
-      bytes: LIMITS.rawEditChars,
+      bytes: LIMITS.rawEditAnywayBytes,
       edited: true,
     });
   });

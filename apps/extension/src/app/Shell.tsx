@@ -2,6 +2,7 @@
 // registry's modes and views, every way to open a document, the command
 // palette, page-wide shortcuts and the shell's dialogs.
 import {
+  lazy,
   memo,
   Suspense,
   useCallback,
@@ -9,6 +10,7 @@ import {
   useRef,
   type ChangeEvent,
 } from "react";
+import { inExtension } from "../platform/chrome";
 import { OPEN_ACCEPT } from "../platform/formats";
 import type { ActionContext, ShellProps } from "../platform/types";
 import { useAppStore, useAppStoreApi } from "../store";
@@ -32,6 +34,9 @@ import { useWidth } from "./ui/use-width";
 import { useActionHandler } from "./ui/action-handlers";
 import { ActionsContext } from "./ui/actions-context";
 
+// Only the side panel opens the page in front: on the full tab that page is the workbench itself.
+const PageImport = lazy(() => import("./shell/PageImport"));
+
 const showHelp = () => openDialog({ kind: "help" });
 
 // The shell renders on every selection change (the palette and shortcuts need
@@ -42,6 +47,7 @@ export function Shell({ extraSources }: ShellProps) {
   const store = useAppStoreApi();
   const theme = useAppStore((state) => state.theme);
   const paletteOpen = useAppStore((state) => state.paletteOpen);
+  const panel = useAppStore((state) => state.surface === "panel");
   const width = useWidth();
   const node = useSelectedNode();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -91,6 +97,11 @@ export function Shell({ extraSources }: ShellProps) {
         <div className="shell" data-width={width}>
           <MemoRail modes={registry.modes} />
           <div className="shell-main">
+            {panel && inExtension() && (
+              <Suspense fallback={null}>
+                <PageImport />
+              </Suspense>
+            )}
             <ReviewNudge />
             <main className="workspace">
               <Workspace openFile={openFile} extraSources={extraSources} />

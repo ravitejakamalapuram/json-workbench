@@ -5,10 +5,12 @@
 // rule are in docs/architecture/TARGET.md section 6 and docs/ADR/0005.
 //
 // The first release (docs/design/DECISIONS.md, "First release scope") needs the
-// side panel and local storage only. activeTab, scripting, the optional all-sites
-// grant, the in-page viewer and the DevTools page belong to features that are not
-// shipped; each returns to this policy in the
-// change that brings its feature back.
+// side panel, local storage, and activeTab with scripting for "Open this page":
+// a toolbar click on a JSON page lets the side panel read that one page's text
+// (platform/page-source.ts). Neither shows an install warning, and there is no
+// host permission. The optional all-sites grant, the in-page viewer and the
+// DevTools page belong to features that are not shipped; each returns to this
+// policy in the change that brings its feature back.
 
 // Applies to every extension page and every worker they start. default-src
 // 'self' makes every fetch directive that is not listed below (prefetch,
@@ -23,7 +25,7 @@
 export const EXTENSION_PAGES_CSP =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'none'; manifest-src 'self'; frame-src 'none'; form-action 'none'; base-uri 'none'";
 
-const PERMISSIONS = ["sidePanel", "storage"];
+const PERMISSIONS = ["sidePanel", "storage", "activeTab", "scripting"];
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 

@@ -14,61 +14,6 @@
   padding-top: var(--space-3);
 }
 
-.raw-pager-row {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  /* A piece of a long line is as wide as its text; the list scrolls sideways. */
-  min-width: max-content;
-  color: var(--ink);
-  font: var(--type-code);
-  white-space: pre;
-  cursor: default;
-}
-
-.raw-pager-row[data-active] {
-  background: var(--selected);
-}
-
-/* The list clips its rows, so the ring sits inside the row. */
-.raw-pager-row:focus-visible {
-  outline-offset: -2px;
-}
-
-.raw-pager-number {
-  flex: none;
-  box-sizing: border-box;
-  /* 56 px, as in the editor, and wider once the line numbers need it, with a
-     little room to their left. */
-  width: max(56px, calc(var(--digits) * 1ch + var(--space-4) + var(--space-2)));
-  padding-right: var(--space-4);
-  color: var(--ink-muted);
-  text-align: right;
-  user-select: none;
-}
-
-.raw-pager-text {
-  padding-right: var(--space-4);
-}
-
-/* The error: a tinted row, a bold colored number and a wavy underline, so it
-   is never color alone (as in the editor). */
-.raw-pager-row[data-error] {
-  background: var(--danger-bg);
-}
-
-.raw-pager-row[data-error] .raw-pager-number {
-  color: var(--danger);
-  font-weight: 600;
-}
-
-.raw-pager-row[data-error] .raw-pager-text {
-  text-decoration: underline wavy var(--danger);
-  text-underline-offset: 4px;
-}
-
 /* Go to line: a card over the top corner of the rows, as a find box is. In
    the flow of the list it would shorten it, and the active row (the error
    after "Go to error", or the last one after End) would slide under the
@@ -101,3 +46,47 @@
   background: var(--raised);
   font: var(--type-label);
 }
+
+/* Find (Mod+F): the Go to line card with the tree search's controls. */
+.raw-find {
+  gap: var(--space-1);
+}
+
+.raw-find-option {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--ink-muted);
+  font: var(--type-label);
+  cursor: pointer;
+}
+
+.raw-find-option:hover:not(:disabled) {
+  border-color: var(--line);
+}
+
+.raw-find-option[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--accent);
+}
+
+.raw-find-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.raw-find-count {
+  min-width: 64px;
+  color: var(--ink-muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.raw-find .raw-goto-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* As the editor marks its matches (editor.css .cm-searchMatch). */

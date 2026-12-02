@@ -1,12 +1,9 @@
 // One input box (c1, c4, c5): a source select, its validity in words and
-// either a preview of the document or the pasted text, editable in place.
-import {
-  useEffect,
-  useState,
-  type ClipboardEvent,
-  type DragEvent,
-} from "react";
+// either the whole document, scrollable in the shared read-only pager rows
+// (app/ui/pager), or the pasted text, editable in place.
+import type { ClipboardEvent, DragEvent } from "react";
 import { Button } from "../../app/ui/Button";
+import { DocText } from "../../app/ui/pager/DocText";
 import { sizeText } from "../../platform/doc/size-text";
 import { LIMITS, type DocumentModel } from "../../platform/types";
 import type { CompareSide } from "../../store/compare";
@@ -32,7 +29,6 @@ type SideBoxProps = {
 
 const TEXT = "text";
 const FILE = "file";
-const PREVIEW_LINES = 12;
 
 function Validity({ state }: { readonly state: SideState }) {
   if (state.kind === "valid")
@@ -44,25 +40,6 @@ function Validity({ state }: { readonly state: SideState }) {
   if (state.kind === "failed")
     return <span className="compare-invalid">Cannot be read</span>;
   return null;
-}
-
-/** The first lines of a document, read from its Blob; never the whole text. */
-function Preview({ doc }: { readonly doc: DocumentModel }) {
-  const [text, setText] = useState("");
-  useEffect(() => {
-    let live = true;
-    void doc.source
-      .slice(0, 4096)
-      .text()
-      .then((head) => {
-        if (live)
-          setText(head.split(/\r?\n/).slice(0, PREVIEW_LINES).join("\n"));
-      });
-    return () => {
-      live = false;
-    };
-  }, [doc.source]);
-  return <pre className="compare-preview">{text}</pre>;
 }
 
 export function SideBox(props: SideBoxProps) {
@@ -179,7 +156,7 @@ export function SideBox(props: SideBoxProps) {
       ) : notLoaded ? (
         <p className="compare-empty muted">Not loaded</p>
       ) : doc ? (
-        <Preview doc={doc} />
+        <DocText source={doc.source} label={`${title} document text`} />
       ) : (
         <p className="compare-empty muted">That document is closed.</p>
       )}

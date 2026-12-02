@@ -27,8 +27,10 @@ export const LIMITS = {
   entry: 106,
   chunks: {
     app: 2,
-    "app-export": 2,
+    "app-export": 3, // the export dialog, plus Save (save-doc.ts)
     "app-settings": 2,
+    // PageImport: reading the JSON page in front into the side panel (1.2 KB measured).
+    "app-shell": 2,
     background: 1,
     // 9 until the review fixes (typed card labels, focus on a stand-in tab
     // stop, the selected-values note): 9.04 KB measured.
@@ -36,13 +38,15 @@ export const LIMITS = {
     "features-jwt": 4,
     "features-query": 4,
     "features-yaml": 2,
+    // The pager rows (app/ui/pager) that Raw and Compare both draw: 1.2 KB measured.
+    "app-ui": 2,
     shared: 1,
     "views-raw": 123,
     "worker-compare": 19,
     "worker-doc": 17,
     "worker-export": 10,
     "worker-features-yaml": 35,
-    "worker-pager": 3,
+    "worker-pager": 4,
     "worker-query": 14,
     "worker-raw": 6,
     "worker-search": 3,

@@ -2,9 +2,10 @@
 // already usable, and the few rows around the screen. Nothing here holds more
 // than a screenful of text (TARGET.md section 5).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createWorkerClient } from "../../platform/workers/client";
-import type { WorkerClient } from "../../platform/workers/protocol";
+import { createWorkerClient } from "../../../platform/workers/client";
+import type { WorkerClient } from "../../../platform/workers/protocol";
 import type { PagerOps, PagerRow } from "./pager-ops";
+import type { TextQuery } from "./text-search";
 import { spawnPagerWorker } from "./pager-spawn";
 
 /** Rows kept either side of the last ones asked for, so a short scroll back is not a read. */
@@ -12,6 +13,15 @@ const KEEP_ROWS = 300;
 
 const isAbort = (error: unknown) =>
   error instanceof Error && error.name === "AbortError";
+
+const keys = new WeakMap<Blob, number>();
+let lastKey = 0;
+/** A React key per source: a new Blob (a YAML conversion, a save) needs a fresh pager, as old rows mean nothing. */
+export function pagerKey(source: Blob): number {
+  const key = keys.get(source) ?? ++lastKey;
+  keys.set(source, key);
+  return key;
+}
 
 export function usePager(source: Blob) {
   const [counted, setCounted] = useState({ rows: 0, lines: 0 });
@@ -102,6 +112,30 @@ export function usePager(source: Blob) {
     [worker],
   );
 
+  const find = useCallback(
+    (
+      query: TextQuery,
+      signal: AbortSignal,
+      onProgress: (count: number) => void,
+    ) => {
+      // Its own worker, ended on abort: a slow pattern holds no row reads up
+      // and is stopped mid-chunk.
+      const searcher = createWorkerClient<PagerOps>(spawnPagerWorker, {
+        terminable: true,
+      });
+      return searcher
+        .call("find", { source, query }, { signal, onProgress })
+        .catch((error: unknown) => {
+          // The file changed on disk: the whole document is unreadable, not just this search.
+          if (error instanceof Error && error.name === "NotReadableError")
+            fail(error);
+          throw error;
+        })
+        .finally(() => searcher.terminate());
+    },
+    [source, fail],
+  );
+
   return {
     ...counted,
     scanning,
@@ -111,5 +145,6 @@ export function usePager(source: Blob) {
     show,
     rowAt,
     rowOfLine,
+    find,
   };
 }

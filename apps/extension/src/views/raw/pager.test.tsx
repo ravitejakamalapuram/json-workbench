@@ -13,7 +13,7 @@ import {
 import { changedBlob, GatedBlob } from "../../testing/blobs";
 import { documentFixture, fakeIndex } from "../../testing/fixtures";
 import { fakeWorker } from "../../testing/fake-worker";
-import { useAppStoreApi } from "../../store";
+import { useAppStore, useAppStoreApi } from "../../store";
 import { createTestStore, renderWithStore } from "../../testing/render";
 import { rawProblemDetails, rawView } from ".";
 import type { Handlers } from "../../platform/workers/protocol";
@@ -21,11 +21,13 @@ import {
   createPagerHandlers,
   type PagerOps,
   type PagerOptions,
-} from "./pager-ops";
-import { spawnPagerWorker } from "./pager-spawn";
+} from "../../app/ui/pager/pager-ops";
+import { spawnPagerWorker } from "../../app/ui/pager/pager-spawn";
 import { IDLE, rawState } from "./raw-state";
 
-vi.mock("./pager-spawn", () => ({ spawnPagerWorker: vi.fn() }));
+vi.mock("../../app/ui/pager/pager-spawn", () => ({
+  spawnPagerWorker: vi.fn(),
+}));
 
 /** Small rows and chunks, so the tests cross every seam with a few lines. */
 let options: PagerOptions = {};
@@ -91,8 +93,8 @@ const mounted = () =>
   screen
     .getAllByTestId("pager-row")
     .map((row) => [
-      row.querySelector(".raw-pager-number")?.textContent,
-      row.querySelector(".raw-pager-text")?.textContent,
+      row.querySelector(".pager-number")?.textContent,
+      row.querySelector(".pager-text")?.textContent,
     ]);
 const status = () => screen.getByTestId("status-bar").textContent;
 
@@ -114,8 +116,67 @@ describe("the pager", () => {
     await screen.findByText('{"n":1}');
     await waitFor(() =>
       expect(status()).toBe(
-        "Ln 1Read only: files over 2 MB open for readingGo to line",
+        "Ln 1Read only: files over 2 MB open for readingEdit anywayGo to line",
       ),
+    );
+  });
+
+  it("hands a document up to 20 MB to the editor on Edit anyway", async () => {
+    const user = userEvent.setup();
+    const store = createTestStore();
+    const doc = large('{"n":1}', { format: "json" });
+    store.setState({ docs: [doc], activeDocId: doc.id });
+    /** The front document as the store has it now, as the shell passes it. */
+    function Front() {
+      const front = useAppStore((state) => state.docs[0]);
+      return front ? (
+        <Suspense fallback={null}>
+          <rawView.Component doc={front} />
+          {rawView.StatusBar && <rawView.StatusBar doc={front} />}
+        </Suspense>
+      ) : null;
+    }
+    renderWithStore(<Front />, { store });
+    await screen.findByText('{"n":1}');
+    const format = () =>
+      rawView.actions
+        ?.find((a) => a.id === "raw.format")
+        ?.when?.({
+          state: { ...store.getState(), view: "raw" },
+          doc: store.getState().docs[0],
+          node: undefined,
+        });
+    expect(format()).toBe(false);
+    await user.click(
+      await screen.findByRole("button", { name: "Edit anyway" }),
+    );
+    await waitFor(() =>
+      expect(document.querySelector(".cm-content")?.textContent).toBe(
+        '{"n":1}',
+      ),
+    );
+    expect(screen.queryByTestId("raw-pager")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit anyway" })).toBeNull();
+    // The document says so, so the toolbar offers Format again and Raw shown
+    // again later is the editor.
+    expect(store.getState().docs[0]?.inEditor).toBe(true);
+    expect(format()).toBe(true);
+  });
+
+  it("keeps a document over 20 MB, or one converted from YAML, read only", async () => {
+    show(large(lines(3), { bytes: LIMITS.rawEditAnywayBytes + 1 }));
+    await screen.findByText('{"n":1}');
+    await waitFor(() =>
+      expect(status()).toBe(
+        "Ln 1Read only: files over 20 MB are not editedGo to line",
+      ),
+    );
+    cleanup();
+    rawState.setState(IDLE);
+    show(large(lines(3), { id: "yaml", format: "yaml" }));
+    await screen.findByText('{"n":1}');
+    await waitFor(() =>
+      expect(status()).toBe("Ln 1Read only · converted from YAMLGo to line"),
     );
   });
 
@@ -530,5 +591,147 @@ describe("while the scan is still counting rows", () => {
     const row = await screen.findByText('{"n":301,}');
     expect(row.closest("[data-error]")).not.toBeNull();
     await waitFor(() => expect(status()).toContain("Ln 301"));
+  });
+});
+
+describe("find", () => {
+  async function open(user: ReturnType<typeof userEvent.setup>, text: string) {
+    show(large(text)).store.getState().setView("raw");
+    await screen.findByText('{"n":1}');
+    await user.click(screen.getAllByTestId("pager-row")[0] as HTMLElement);
+    await user.keyboard("{Control>}f{/Control}");
+    return screen.findByRole("textbox", { name: "Find in text" });
+  }
+  const count = () => screen.getByTestId("raw-find-count").textContent;
+
+  it("is a Find button and Mod+F in Raw, for the editor and the pager alike", () => {
+    const find = rawView.actions?.find((a) => a.id === "raw.find");
+    expect(find).toMatchObject({ shortcut: "Mod+F", label: "Find" });
+    expect(find?.placement).toEqual(["palette", "toolbar"]);
+    const ctx = (view: string, doc?: DocumentModel, mode = "view") => ({
+      state: { view, mode } as never,
+      doc,
+      node: undefined,
+    });
+    expect(find?.when?.(ctx("raw", large("[]")))).toBe(true);
+    expect(find?.when?.(ctx("raw", documentFixture({ status: ready })))).toBe(
+      true,
+    );
+    expect(find?.when?.(ctx("tree", large("[]")))).toBe(false);
+    // An invalid document shows Raw whatever view was chosen.
+    const invalid = large("[", {
+      status: { kind: "invalid", issues: [] } as never,
+    });
+    expect(find?.when?.(ctx("tree", invalid))).toBe(true);
+    // Compare or JWT shows instead of the document: Mod+F is the browser's.
+    expect(find?.when?.(ctx("raw", large("[]"), "compare"))).toBe(false);
+    const failed = large("[]", { status: { kind: "failed", message: "x" } });
+    expect(find?.when?.(ctx("raw", failed))).toBe(false);
+  });
+
+  it("opens on Mod+F with the focus, counts the matches and marks them", async () => {
+    const user = userEvent.setup();
+    const input = await open(user, lines(30));
+    expect(document.activeElement).toBe(input);
+    await user.keyboard('"n":2');
+    // 2 and 20 to 29.
+    await waitFor(() => expect(count()).toBe("1 of 11"));
+    expect(document.activeElement).toBe(input);
+    const marks = document.querySelectorAll(".find-match");
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks[0]?.textContent).toBe('"n":2');
+    expect(
+      document.querySelector(".find-match[data-current]")?.textContent,
+    ).toBe('"n":2');
+  });
+
+  it("steps with Enter and Shift+Enter, jumping to the match's line", async () => {
+    const user = userEvent.setup();
+    options = { chunkBytes: 64 };
+    await open(user, lines(2000));
+    await user.keyboard('"n":1999}');
+    await waitFor(() => expect(count()).toBe("1 of 1"));
+    await screen.findByText('"n":1999}', { selector: "mark" });
+    await waitFor(() => expect(status()).toContain("Ln 1,999"));
+    await user.keyboard("{Backspace>9/}n");
+    await waitFor(() => expect(count()).toMatch(/of 2,000$/));
+    // The search starts at the line shown: 1,999, then on to 2,000 and back.
+    await waitFor(() => expect(count()).toBe("1,999 of 2,000"));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(status()).toContain("Ln 2,000"));
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    await waitFor(() => expect(count()).toBe("1,999 of 2,000"));
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    await waitFor(() => expect(count()).toBe("1,998 of 2,000"));
+    await waitFor(() => expect(status()).toContain("Ln 1,998"));
+  });
+
+  it("matches case and regular expressions on request, and says when a pattern is invalid", async () => {
+    const user = userEvent.setup();
+    await open(user, lines(5));
+    await user.click(
+      screen.getByRole("button", { name: "Regular expression" }),
+    );
+    await user.click(screen.getByRole("textbox", { name: "Find in text" }));
+    await user.keyboard("[[");
+    await waitFor(() => expect(count()).toBe("Invalid regular expression"));
+    await user.clear(screen.getByRole("textbox", { name: "Find in text" }));
+    await user.keyboard('"N"');
+    await waitFor(() => expect(count()).toBe("1 of 5"));
+    await user.click(screen.getByRole("button", { name: "Match case" }));
+    await waitFor(() => expect(count()).toBe("No results"));
+  });
+
+  it("closes on Escape, removes the marks and gives the focus back to the rows", async () => {
+    const user = userEvent.setup();
+    await open(user, lines(5));
+    await user.keyboard("n");
+    await waitFor(() => expect(count()).toBe("1 of 5"));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(document.querySelector(".find-match")).toBeNull();
+    expect(document.activeElement?.getAttribute("role")).toBe("listitem");
+  });
+
+  it("lets Enter press a button in the card instead of stepping", async () => {
+    const user = userEvent.setup();
+    await open(user, lines(5));
+    await user.keyboard("n");
+    await waitFor(() => expect(count()).toBe("1 of 5"));
+    screen.getByRole("button", { name: "Close find" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("search")).toBeNull();
+  });
+
+  it("shows the document's text as text inside a match", async () => {
+    const user = userEvent.setup();
+    show(large('<img src=x onerror="alert(1)">\n{"n":1}'))
+      .store.getState()
+      .setView("raw");
+    await screen.findByText('{"n":1}');
+    await user.click(screen.getAllByTestId("pager-row")[0] as HTMLElement);
+    await user.keyboard("{Control>}f{/Control}img");
+    await waitFor(() =>
+      expect(screen.getByTestId("raw-find-count").textContent).toBe("1 of 1"),
+    );
+    expect(document.querySelector("img")).toBeNull();
+  });
+});
+
+describe("find marks", () => {
+  it("marks the match itself in a first row that starts with a BOM", async () => {
+    const user = userEvent.setup();
+    show(large('\uFEFF{"a":1}\n{"n":1}')).store.getState().setView("raw");
+    await screen.findByText('{"n":1}');
+    await user.click(screen.getAllByTestId("pager-row")[0] as HTMLElement);
+    await user.keyboard("{Control>}f{/Control}a");
+    await waitFor(() =>
+      expect(
+        document.querySelector(".find-match[data-current]")?.textContent,
+      ).toBe("a"),
+    );
+    expect(
+      document.querySelector(".find-match")?.parentElement?.textContent,
+    ).toBe('{"a":1}');
   });
 });

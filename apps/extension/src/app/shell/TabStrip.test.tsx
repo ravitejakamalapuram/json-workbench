@@ -36,6 +36,57 @@ describe("TabStrip", () => {
     );
   });
 
+  // Which open documents parse is visible without opening each one.
+  it("marks each tab valid or invalid, and says so when invalid", async () => {
+    const store = createTestStore();
+    await openText(store, '{"a": 1}', { name: "good.json" });
+    await openText(store, '{"a": }', { name: "bad.json" });
+    renderWithStore(<TabStrip />, { store });
+    const good = screen.getByRole("button", { name: "good.json" });
+    expect(good.title).toMatch(/^Valid/);
+    expect(
+      good.querySelector(".doc-tab-status")?.getAttribute("data-tone"),
+    ).toBe("ok");
+    const bad = screen.getByRole("button", {
+      name: /^bad\.json\s*, invalid$/,
+    });
+    expect(bad.title).toBe("Invalid · 1 error");
+    expect(
+      bad.querySelector(".doc-tab-status")?.getAttribute("data-tone"),
+    ).toBe("danger");
+  });
+
+  // A large file still indexing must not flash red.
+  it("shows a neutral mark while a document loads", () => {
+    const store = createTestStore();
+    store.getState().openDocument({
+      name: "big.json",
+      origin: "paste",
+      source: new Blob(["[1]"], { type: "application/json" }),
+    });
+    renderWithStore(<TabStrip />, { store });
+    const tab = screen.getByRole("button", { name: "big.json" });
+    expect(
+      tab.querySelector(".doc-tab-status")?.getAttribute("data-tone"),
+    ).toBe("muted");
+  });
+
+  // A cancelled index is not invalid JSON.
+  it("says a document that failed to load is not loaded", () => {
+    const store = createTestStore();
+    const id = store.getState().openDocument({
+      name: "big.json",
+      origin: "paste",
+      source: new Blob(["[1]"], { type: "application/json" }),
+    });
+    act(() => store.getState().failDocument(id, "Indexing cancelled."));
+    renderWithStore(<TabStrip />, { store });
+    const tab = screen.getByRole("button", {
+      name: /^big\.json\s*, not loaded$/,
+    });
+    expect(tab.title).toBe("Indexing cancelled.");
+  });
+
   it("closes an unedited document at once", async () => {
     const store = createTestStore();
     await openText(store, "{}", { name: "a.json" });
@@ -51,7 +102,7 @@ describe("TabStrip", () => {
     const user = userEvent.setup();
     renderWithStore(<TabStrip />, { store });
     expect(
-      screen.getByRole("button", { name: /a\.json • \(unsaved\)/ }),
+      screen.getByRole("button", { name: /a\.json • , unsaved/ }),
     ).toBeTruthy();
     await user.click(screen.getByLabelText("Close a.json"));
     expect(store.getState().docs).toHaveLength(1);
