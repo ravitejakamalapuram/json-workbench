@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   MAX_MATCHES,
+  NOT_UTF8,
   type TextMatch,
   type TextQuery,
   type TextSearchResult,
@@ -72,6 +73,8 @@ export function FindBar({ find, from, onChange, onClose }: FindBarProps) {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setPhase({ kind: "running", count: 0 });
+      // The last query's marks would say they belong to this one.
+      onChange({ matches: [], current: -1 });
       find(query, controller.signal, (count) =>
         setPhase({ kind: "running", count }),
       ).then(
@@ -88,7 +91,9 @@ export function FindBar({ find, from, onChange, onClose }: FindBarProps) {
           const message =
             error instanceof Error && error.name === "SyntaxError"
               ? "Invalid regular expression"
-              : "Search failed";
+              : error instanceof Error && error.message === NOT_UTF8
+                ? NOT_UTF8
+                : "Search failed";
           setPhase({ kind: "error", message });
           onChange({ matches: [], current: -1 });
         },

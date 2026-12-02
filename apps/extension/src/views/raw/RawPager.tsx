@@ -59,11 +59,11 @@ function marksOf(
     if (match.byteStart >= row.byteEnd) break;
     const from = charIndexOf(
       row.text,
-      Math.max(0, match.byteStart - row.byteStart),
+      Math.max(0, match.byteStart - row.textStart),
     );
     const to = charIndexOf(
       row.text,
-      Math.min(row.byteEnd, match.byteEnd) - row.byteStart,
+      Math.min(row.byteEnd, match.byteEnd) - row.textStart,
     );
     if (to > from) marks.push({ from, to, current: at === current });
   }
@@ -91,6 +91,8 @@ function PagerBody({ doc }: ViewProps) {
   const [found, setFound] = useState<FindState>(NO_FIND);
   /** The next move shows a match: the find box keeps the keyboard. */
   const keepFocus = useRef(false);
+  const findOpen = useRef(false);
+  findOpen.current = finding;
   const [message, setMessage] = useState("");
   /** A row to move to as soon as the scan has counted it. */
   const [target, setTarget] = useState<number | null>(null);
@@ -192,6 +194,8 @@ function PagerBody({ doc }: ViewProps) {
     if (!match) return;
     void rowAt(match.byteStart).then(
       (row) => {
+        // Closed meanwhile: the rows stay where they are.
+        if (!findOpen.current) return;
         keepFocus.current = true;
         setTarget(row);
       },

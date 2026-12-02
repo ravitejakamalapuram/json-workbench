@@ -546,8 +546,8 @@ describe("find", () => {
     const find = rawView.actions?.find((a) => a.id === "raw.find");
     expect(find).toMatchObject({ shortcut: "Mod+F", label: "Find" });
     expect(find?.placement).toEqual(["palette", "toolbar"]);
-    const ctx = (view: string, doc?: DocumentModel) => ({
-      state: { view } as never,
+    const ctx = (view: string, doc?: DocumentModel, mode = "view") => ({
+      state: { view, mode } as never,
       doc,
       node: undefined,
     });
@@ -556,6 +556,10 @@ describe("find", () => {
       true,
     );
     expect(find?.when?.(ctx("tree", large("[]")))).toBe(false);
+    // Compare or JWT shows instead of the document: Mod+F is the browser's.
+    expect(find?.when?.(ctx("raw", large("[]"), "compare"))).toBe(false);
+    const failed = large("[]", { status: { kind: "failed", message: "x" } });
+    expect(find?.when?.(ctx("raw", failed))).toBe(false);
   });
 
   it("opens on Mod+F with the focus, counts the matches and marks them", async () => {
@@ -634,5 +638,23 @@ describe("find", () => {
       expect(screen.getByTestId("raw-find-count").textContent).toBe("1 of 1"),
     );
     expect(document.querySelector("img")).toBeNull();
+  });
+});
+
+describe("find marks", () => {
+  it("marks the match itself in a first row that starts with a BOM", async () => {
+    const user = userEvent.setup();
+    show(large('\uFEFF{"a":1}\n{"n":1}')).store.getState().setView("raw");
+    await screen.findByText('{"n":1}');
+    await user.click(screen.getAllByTestId("pager-row")[0] as HTMLElement);
+    await user.keyboard("{Control>}f{/Control}a");
+    await waitFor(() =>
+      expect(
+        document.querySelector(".raw-find-match[data-current]")?.textContent,
+      ).toBe("a"),
+    );
+    expect(
+      document.querySelector(".raw-find-match")?.parentElement?.textContent,
+    ).toBe('{"a":1}');
   });
 });

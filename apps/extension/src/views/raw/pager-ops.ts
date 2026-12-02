@@ -26,6 +26,8 @@ export type PagerRow = {
   readonly byteStart: number;
   readonly byteEnd: number;
   readonly text: string;
+  /** The byte `text` starts at: past a BOM, or past the rest of a character the row before shows whole. */
+  readonly textStart: number;
 };
 
 export type PagerProgress = {
@@ -48,8 +50,15 @@ export type PagerOps = {
   >;
   rowAt: Op<{ readonly byteOffset: number }, number>;
   rowOfLine: Op<{ readonly line: number }, number | null>;
-  /** Every match of the query in the document; progress is the count so far. */
-  find: Op<{ readonly query: TextQuery }, TextSearchResult, number>;
+  /**
+   * Every match of the query in `source`; progress is the count so far. It
+   * runs in a worker of its own, which is ended to stop a slow pattern.
+   */
+  find: Op<
+    { readonly source: Blob; readonly query: TextQuery },
+    TextSearchResult,
+    number
+  >;
 };
 
 export type PagerHandlers = Handlers<PagerOps>;
@@ -88,16 +97,21 @@ function textOf(
   block: Uint8Array,
   base: number,
   row: { byteStart: number; byteEnd: number; next: number; continued: boolean },
-): string {
+): { readonly text: string; readonly textStart: number } {
   let from = row.byteStart - base;
   let to = row.byteEnd - base;
   if (row.continued) while (from < to && isContinuation(block[from])) from += 1;
   const endsLine = row.next !== row.byteEnd;
   if (!endsLine) to += missingTail(block, from, to);
   let text = decoder.decode(block.subarray(from, to));
-  if (row.byteStart === 0 && text.startsWith("﻿")) text = text.slice(1);
+  let textStart = base + from;
+  if (row.byteStart === 0 && text.startsWith("\uFEFF")) {
+    text = text.slice(1);
+    textStart += 3;
+  }
   // The carriage return of CRLF belongs to the newline, not to the line.
-  return endsLine && text.endsWith("\r") ? text.slice(0, -1) : text;
+  if (endsLine && text.endsWith("\r")) text = text.slice(0, -1);
+  return { text, textStart };
 }
 
 export function createPagerHandlers({
@@ -149,15 +163,14 @@ export function createPagerHandlers({
         continued: span.continued,
         byteStart: span.byteStart,
         byteEnd: span.byteEnd,
-        text: textOf(block, head.byteStart, span),
+        ...textOf(block, head.byteStart, span),
       }));
     },
 
     rowAt: ({ byteOffset }) => current().lines.rowAt(byteOffset),
     rowOfLine: ({ line }) => current().lines.rowOfLine(line),
 
-    find({ query }, { progress, signal }) {
-      const { source } = current();
+    find({ source, query }, { progress, signal }) {
       async function* chunks() {
         for (let at = 0; at < source.size; at += chunkBytes) {
           signal.throwIfAborted();

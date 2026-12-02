@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   charIndexOf,
   MAX_MATCHES,
+  NOT_UTF8,
   OVERLAP,
   searchChunks,
   utf8Length,
@@ -112,6 +113,32 @@ describe("searchChunks", () => {
     );
     expect(counts.at(-1)).toBeLessThanOrEqual(10);
     expect(counts.length).toBeGreaterThan(1);
+  });
+});
+
+describe("searchChunks at chunk cuts", () => {
+  it("keeps ^, \\b and lookbehind true to the text before a cut", async () => {
+    const text = "x".repeat(300_000);
+    for (const source of ["^x", "\\bx", "(?<!x)x"])
+      for (const size of [300_000, 100_000, 7_919]) {
+        const { total } = await searchChunks(chunked(text, size), {
+          ...plain(source),
+          regex: true,
+        });
+        expect([source, size, total]).toEqual([source, size, 1]);
+      }
+  });
+
+  it("reads ^ and $ as line ends, as the editor's search does", async () => {
+    const result = await found("a\nab\nb", { ...plain("^a"), regex: true });
+    expect(result.starts).toEqual([0, 2]);
+  });
+
+  it("refuses bytes that are not UTF-8 instead of giving shifted offsets", async () => {
+    async function* latin1() {
+      yield new Uint8Array([0x22, 0xe9, 0x22, 0x20, 0x61]);
+    }
+    await expect(searchChunks(latin1(), plain("a"))).rejects.toThrow(NOT_UTF8);
   });
 });
 

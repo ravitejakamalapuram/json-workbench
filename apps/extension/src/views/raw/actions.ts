@@ -50,7 +50,13 @@ export const rawActions: readonly Action[] = [
     shortcut: "Mod+F",
     placement: ["palette", "toolbar"],
     // Not on controls(): the shell lists toolbar buttons before Raw has mounted.
-    when: ({ state, doc }) => state.view === "raw" && doc !== undefined,
+    // A mode (Compare, JWT) shows instead of the document, and a failed
+    // document has no text: Mod+F goes to the browser then.
+    when: ({ state, doc }) =>
+      state.mode === "view" &&
+      state.view === "raw" &&
+      doc !== undefined &&
+      doc.status.kind !== "failed",
     run: () => controls()?.find?.(),
   },
   {
