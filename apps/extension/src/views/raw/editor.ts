@@ -211,6 +211,12 @@ export function createEditor(
             onBlur();
             return false;
           },
+          // Save (Mod+S, handled on the window) must see the text typed in the last moment.
+          keydown: (event) => {
+            if ((event.ctrlKey || event.metaKey) && event.code === "KeyS")
+              onBlur();
+            return false;
+          },
         }),
         textBytes,
         // The doc engine takes no more, so the editor does not either.

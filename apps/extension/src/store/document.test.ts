@@ -235,6 +235,32 @@ describe("editDocument", () => {
   });
 });
 
+describe("markSaved", () => {
+  it("clears edited and takes the saved name and handle", async () => {
+    const { store, open, doc } = setup();
+    const { id } = await open("Pasted text", "{}");
+    store.getState().editDocument(id, '{"a":1}');
+    const source = doc(id)!.source;
+    const handle = { name: "orders.json" } as FileSystemFileHandle;
+    store.getState().markSaved(id, source, "orders.json", handle);
+    expect(doc(id)).toMatchObject({
+      name: "orders.json",
+      edited: false,
+      handle,
+    });
+  });
+
+  it("keeps edited when the text changed while it was being saved", async () => {
+    const { store, open, doc } = setup();
+    const { id } = await open();
+    store.getState().editDocument(id, '{"a":1}');
+    const saving = doc(id)!.source;
+    store.getState().editDocument(id, '{"a":2}');
+    store.getState().markSaved(id, saving, "a.json");
+    expect(doc(id)?.edited).toBe(true);
+  });
+});
+
 describe("failDocument", () => {
   it("ends a document that can no longer be read, and disposes its index", async () => {
     const { store, open, status, doc } = setup();

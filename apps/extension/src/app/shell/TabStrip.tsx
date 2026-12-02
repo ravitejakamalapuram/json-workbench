@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useAppStore } from "../../store";
+import { useAppStore, useAppStoreApi } from "../../store";
 import { Button } from "../ui/Button";
 import { Kbd } from "../ui/Kbd";
 import { Modal } from "../ui/Modal";
@@ -8,7 +8,7 @@ import { Modal } from "../ui/Modal";
  * Open documents as a list of buttons, each with its own close button (a
  * close control inside an ARIA tab would be a nested interactive element),
  * and the command palette's button on the right. Closing a document whose
- * text was edited asks first: its edits live only in memory.
+ * text was edited offers to save it first: its edits live only in memory.
  */
 export function TabStrip({ openFile }: { readonly openFile: () => void }) {
   const docs = useAppStore((state) => state.docs);
@@ -16,6 +16,7 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
   const setActiveDocument = useAppStore((state) => state.setActiveDocument);
   const closeDocument = useAppStore((state) => state.closeDocument);
   const setPaletteOpen = useAppStore((state) => state.setPaletteOpen);
+  const store = useAppStoreApi();
   const active = useRef<HTMLLIElement>(null);
   const [closing, setClosing] = useState<string | null>(null);
   const anyEdited = docs.some((doc) => doc.edited);
@@ -34,6 +35,10 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [anyEdited]);
 
+  const close = (id: string) => {
+    closeDocument(id);
+    setClosing(null);
+  };
   const requestClose = (id: string, edited: boolean) =>
     edited ? setClosing(id) : closeDocument(id);
 
@@ -55,8 +60,9 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
             >
               {doc.name}
               {doc.edited && (
-                <span className="doc-tab-edited" aria-hidden="true">
+                <span className="doc-tab-edited" title="Unsaved changes">
                   {" •"}
+                  <span className="visually-hidden">(unsaved)</span>
                 </span>
               )}
             </button>
@@ -89,21 +95,20 @@ export function TabStrip({ openFile }: { readonly openFile: () => void }) {
         Commands <Kbd shortcut="Mod+K" />
       </button>
       {closingDoc && (
-        <Modal title="Close without saving?" onClose={() => setClosing(null)}>
-          <p>
-            {closingDoc.name} has edits that are not saved. Export it first to
-            keep them.
-          </p>
+        <Modal title="Save changes?" onClose={() => setClosing(null)}>
+          <p>{closingDoc.name} has changes that are not saved.</p>
           <div className="dialog-actions">
-            <Button onClick={() => setClosing(null)}>Keep editing</Button>
+            <Button onClick={() => setClosing(null)}>Cancel</Button>
+            <Button onClick={() => close(closingDoc.id)}>Don’t save</Button>
             <Button
               variant="primary"
-              onClick={() => {
-                closeDocument(closingDoc.id);
-                setClosing(null);
-              }}
+              onClick={() =>
+                void import("../export/save-doc")
+                  .then((m) => m.saveDocument(store.getState(), closingDoc.id))
+                  .then((saved) => saved && close(closingDoc.id))
+              }
             >
-              Close without saving
+              Save
             </Button>
           </div>
         </Modal>

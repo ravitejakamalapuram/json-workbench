@@ -144,7 +144,7 @@ So parallel items cannot collide, an action may only use a shortcut of the item 
 
 | Owner     | Shortcuts                                                                                                                                                         |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| app       | `Mod+K`, `Mod+O`, `?`, `Alt+1` to `Alt+5` (modes), `Alt+T`, `Alt+R`, `Alt+B` (views)                                                                              |
+| app       | `Mod+K`, `Mod+O`, `Mod+S`, `Mod+Shift+S` (save, save as), `?`, `Alt+1` to `Alt+5` (modes), `Alt+T`, `Alt+R`, `Alt+B` (views)                                      |
 | tree      | `Mod+F` (search), `Mod+Shift+E` (expand all), `Alt+ArrowUp/Down` (previous, next), `Alt+J` (JSONPath), `Alt+O` (only matches), `Alt+Shift+C` (copy query results) |
 | raw       | `Mod+Shift+F` (format), `Mod+.` (apply fix), `Mod+G` (go to line)                                                                                                 |
 | table     | `Alt+C` (columns)                                                                                                                                                 |
