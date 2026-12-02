@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 describe("the pending toolbar click", () => {
-  const request = { tabId: 7, windowId: 1, at: 1_000 };
+  const request = { tabId: 7, windowId: 1, at: 1_000, panelWasOpen: false };
 
   it("is taken once, by the panel of the window it was made in", async () => {
     const chrome = installFakeChrome();
@@ -80,6 +80,26 @@ describe("readJsonPage, run inside the page", () => {
     expect(readJsonPage(100)).toMatchObject({ kind: "json" });
     page("text/plain", "hello");
     expect(readJsonPage(100)).toEqual({ kind: "not-json" });
+    for (const text of [
+      "[2026-12-02] INFO started",
+      "[section]\nkey=value",
+      "{ not json",
+    ]) {
+      page("text/plain", text);
+      expect(readJsonPage(100), text).toEqual({ kind: "not-json" });
+    }
+    for (const text of [
+      '{"a":1}',
+      "{}",
+      "[]",
+      "[1, 2]",
+      "[-1.5e3]",
+      '["x"]',
+      "[true]",
+    ]) {
+      page("text/plain", text);
+      expect(readJsonPage(100), text).toMatchObject({ kind: "json" });
+    }
   });
 
   it("never reads an HTML page, even one that shows JSON", () => {
@@ -92,6 +112,14 @@ describe("readJsonPage, run inside the page", () => {
   it("returns only the size above the limit", () => {
     page("application/json", `[${"1,".repeat(10)}1]`);
     expect(readJsonPage(10)).toEqual({ kind: "too-large", bytes: 23 });
+  });
+
+  it("never calls a large plain-text log JSON that is too large", () => {
+    page("text/plain", "[2026-12-02] INFO");
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+      { decodedBodySize: 5000 } as PerformanceNavigationTiming,
+    ]);
+    expect(readJsonPage(4000)).toEqual({ kind: "not-json" });
   });
 
   it("answers from the response size, before reading the text", () => {

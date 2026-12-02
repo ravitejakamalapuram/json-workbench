@@ -8,6 +8,9 @@ import { LIMITS } from "./types";
 
 /** The one pending click in chrome.storage.session. A new click replaces it. */
 export const PAGE_REQUEST_KEY = "jwb.pageRequest";
+/** The open side panel connects as PANEL_PORT + its window id, so the icon can close it. */
+export const PANEL_PORT = "jwb.panel:";
+
 /** A click older than this is not acted on: a panel opening later is not a reply to it. */
 export const PAGE_REQUEST_TTL_MS = 30_000;
 
@@ -15,6 +18,8 @@ export type PageRequest = {
   readonly tabId: number;
   readonly windowId: number;
   readonly at: number;
+  /** The click landed on an open panel: if the page is not JSON, it closes the panel. */
+  readonly panelWasOpen: boolean;
 };
 
 export type PageRead =
@@ -32,7 +37,8 @@ function isPageRequest(value: unknown): value is PageRequest {
   return (
     typeof slot?.tabId === "number" &&
     typeof slot.windowId === "number" &&
-    typeof slot.at === "number"
+    typeof slot.at === "number" &&
+    typeof slot.panelWasOpen === "boolean"
   );
 }
 
@@ -61,6 +67,19 @@ export function readJsonPage(limitBytes: number): PageRead {
   const type = document.contentType;
   const declaredJson = /json/i.test(type);
   if (!declaredJson && type !== "text/plain") return { kind: "not-json" };
+  const pre = document.body?.querySelector(":scope > pre");
+  if (!pre) return { kind: "not-json" };
+  // Plain text must open like a JSON object or array, not a log line
+  // ("[2026-12-02] INFO") or an INI section. Read from the start only.
+  const first = pre.firstChild;
+  const head = first instanceof Text ? first.substringData(0, 64) : "";
+  if (
+    !declaredJson &&
+    !/^\s*(\{\s*["}]|\[\s*(["{[\]]|(-?\d+(\.\d+)?([eE][-+]?\d+)?|true|false|null)\s*[,\]]))/.test(
+      head,
+    )
+  )
+    return { kind: "not-json" };
   // The response's size, known without touching the text: reading a page
   // far over the limit only to measure it took seconds.
   const [navigation] = performance.getEntriesByType(
@@ -68,11 +87,7 @@ export function readJsonPage(limitBytes: number): PageRead {
   ) as PerformanceNavigationTiming[];
   const bytes = navigation?.decodedBodySize ?? 0;
   if (bytes > limitBytes) return { kind: "too-large", bytes };
-  const pre = document.body?.querySelector(":scope > pre");
-  if (!pre) return { kind: "not-json" };
   const text = pre.textContent ?? "";
-  if (!declaredJson && !/^\s*[[{]/.test(text.slice(0, 1024)))
-    return { kind: "not-json" };
   // Without a size from the navigation entry, the length stands in for it.
   if (text.length > limitBytes)
     return { kind: "too-large", bytes: text.length };
@@ -93,6 +108,16 @@ export async function readPage(tabId: number): Promise<PageRead> {
   } catch {
     return { kind: "not-json" };
   }
+}
+
+/** Tells the service worker this window's panel is open, until the page closes. */
+export function announcePanel(windowId: number): void {
+  chrome.runtime.connect({ name: PANEL_PORT + windowId });
+}
+
+/** Needs no user gesture, unlike sidePanel.open. */
+export function closePanel(windowId: number): Promise<void> {
+  return chrome.sidePanel.close({ windowId });
 }
 
 export async function currentWindowId(): Promise<number | undefined> {

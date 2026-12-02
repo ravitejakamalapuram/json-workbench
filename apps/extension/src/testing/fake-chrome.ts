@@ -99,6 +99,7 @@ function createFakeChrome() {
   const covers = (origin: string) =>
     granted.has(origin) || granted.has("<all_urls>");
   let nextTabId = 1;
+  const onConnect = fakeEvent<[port: chrome.runtime.Port]>();
   return {
     storage: { local, session, onChanged: storageChanged },
     action: { onClicked: fakeEvent<[tab: chrome.tabs.Tab]>() },
@@ -108,6 +109,17 @@ function createFakeChrome() {
     runtime: {
       id: EXTENSION_ID,
       getURL: (path: string) => `chrome-extension://${EXTENSION_ID}/${path}`,
+      /** Every port an extension page connected; dispatched to onConnect. */
+      connect: vi.fn(({ name = "" }: { name?: string } = {}) => {
+        const port = {
+          name,
+          onDisconnect: fakeEvent<[port: unknown]>(),
+          disconnect: () => port.onDisconnect.dispatch(port),
+        };
+        onConnect.dispatch(port as unknown as chrome.runtime.Port);
+        return port;
+      }),
+      onConnect,
       sendMessage: vi.fn(async (_message: unknown): Promise<unknown> => {
         return undefined;
       }),
@@ -170,6 +182,7 @@ function createFakeChrome() {
     },
     sidePanel: {
       open: vi.fn(async (_options: chrome.sidePanel.OpenOptions) => {}),
+      close: vi.fn(async (_options: chrome.sidePanel.CloseOptions) => {}),
       setPanelBehavior: vi.fn(
         async (_behavior: chrome.sidePanel.PanelBehavior) => {},
       ),

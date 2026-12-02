@@ -5,6 +5,8 @@
 import { useEffect, useState } from "react";
 import { pageName } from "../../platform/contract";
 import {
+  announcePanel,
+  closePanel,
   currentWindowId,
   onPageRequest,
   readPage,
@@ -24,12 +26,24 @@ export default function PageImport() {
   useEffect(() => {
     let windowId: number | undefined;
     let stopped = false;
+    // One click at a time: the take is a get then a remove, and a later click
+    // must not be overtaken by an earlier, slower read.
+    let queue = Promise.resolve();
+    // The document each tab last opened as. Clicking that tab again replaces
+    // it with the page as it is now, rather than adding a copy.
+    const opened = new Map<number, string>();
 
     async function importClickedPage() {
-      windowId ??= await currentWindowId();
+      if (stopped) return;
+      if (windowId === undefined) {
+        windowId = await currentWindowId();
+        if (windowId !== undefined) announcePanel(windowId);
+      }
       const request =
-        windowId === undefined ? null : await takePageRequest(windowId);
-      if (!request || stopped) return;
+        windowId === undefined || stopped
+          ? null
+          : await takePageRequest(windowId);
+      if (!request) return;
       // Said only when the read is slow (a large page), so a click on an
       // ordinary page does not flash a message.
       const slow = setTimeout(
@@ -46,18 +60,27 @@ export default function PageImport() {
         return;
       }
       setMessage(null);
-      if (page.kind !== "json") return;
+      if (page.kind !== "json") {
+        if (request.panelWasOpen) void closePanel(request.windowId);
+        return;
+      }
       const state = store.getState();
-      state.openDocument({
+      const previous = opened.get(request.tabId);
+      if (previous) state.closeDocument(previous);
+      const id = state.openDocument({
         name: pageName(page.url),
         origin: "tab",
         source: new Blob([page.text], { type: "application/json" }),
       });
+      opened.set(request.tabId, id);
       state.setMode("view");
     }
 
-    void importClickedPage();
-    const stop = onPageRequest(() => void importClickedPage());
+    const next = () => {
+      queue = queue.then(importClickedPage, importClickedPage);
+    };
+    next();
+    const stop = onPageRequest(next);
     return () => {
       stopped = true;
       stop();
