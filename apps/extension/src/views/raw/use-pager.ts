@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createWorkerClient } from "../../platform/workers/client";
 import type { WorkerClient } from "../../platform/workers/protocol";
 import type { PagerOps, PagerRow } from "./pager-ops";
+import type { TextQuery } from "./text-search";
 import { spawnPagerWorker } from "./pager-spawn";
 
 /** Rows kept either side of the last ones asked for, so a short scroll back is not a read. */
@@ -102,6 +103,15 @@ export function usePager(source: Blob) {
     [worker],
   );
 
+  const find = useCallback(
+    (
+      query: TextQuery,
+      signal: AbortSignal,
+      onProgress: (count: number) => void,
+    ) => worker().call("find", { query }, { signal, onProgress }),
+    [worker],
+  );
+
   return {
     ...counted,
     scanning,
@@ -111,5 +121,6 @@ export function usePager(source: Blob) {
     show,
     rowAt,
     rowOfLine,
+    find,
   };
 }

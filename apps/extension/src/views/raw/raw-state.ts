@@ -13,6 +13,8 @@ export type RawState = {
   readonly controls: {
     goToError(issue: ParseIssue): void;
     goToLine?(): void;
+    /** Opens the find box: CodeMirror's in the editor, the pager's own over the rows. */
+    find?(): void;
     applyFix?(fix: Fix): void;
     format?(): Promise<void>;
     minify?(): Promise<void>;

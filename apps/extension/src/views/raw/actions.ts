@@ -45,6 +45,15 @@ export const rawActions: readonly Action[] = [
     run: () => controls()?.minify?.(),
   },
   {
+    id: "raw.find",
+    label: "Find",
+    shortcut: "Mod+F",
+    placement: ["palette", "toolbar"],
+    // Not on controls(): the shell lists toolbar buttons before Raw has mounted.
+    when: ({ state, doc }) => state.view === "raw" && doc !== undefined,
+    run: () => controls()?.find?.(),
+  },
+  {
     id: "raw.goto-line",
     label: "Go to line",
     shortcut: "Mod+G",

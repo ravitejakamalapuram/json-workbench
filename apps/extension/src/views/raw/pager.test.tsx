@@ -531,3 +531,108 @@ describe("while the scan is still counting rows", () => {
     await waitFor(() => expect(status()).toContain("Ln 301"));
   });
 });
+
+describe("find", () => {
+  async function open(user: ReturnType<typeof userEvent.setup>, text: string) {
+    show(large(text)).store.getState().setView("raw");
+    await screen.findByText('{"n":1}');
+    await user.click(screen.getAllByTestId("pager-row")[0] as HTMLElement);
+    await user.keyboard("{Control>}f{/Control}");
+    return screen.findByRole("textbox", { name: "Find in text" });
+  }
+  const count = () => screen.getByTestId("raw-find-count").textContent;
+
+  it("is a Find button and Mod+F in Raw, for the editor and the pager alike", () => {
+    const find = rawView.actions?.find((a) => a.id === "raw.find");
+    expect(find).toMatchObject({ shortcut: "Mod+F", label: "Find" });
+    expect(find?.placement).toEqual(["palette", "toolbar"]);
+    const ctx = (view: string, doc?: DocumentModel) => ({
+      state: { view } as never,
+      doc,
+      node: undefined,
+    });
+    expect(find?.when?.(ctx("raw", large("[]")))).toBe(true);
+    expect(find?.when?.(ctx("raw", documentFixture({ status: ready })))).toBe(
+      true,
+    );
+    expect(find?.when?.(ctx("tree", large("[]")))).toBe(false);
+  });
+
+  it("opens on Mod+F with the focus, counts the matches and marks them", async () => {
+    const user = userEvent.setup();
+    const input = await open(user, lines(30));
+    expect(document.activeElement).toBe(input);
+    await user.keyboard('"n":2');
+    // 2 and 20 to 29.
+    await waitFor(() => expect(count()).toBe("1 of 11"));
+    expect(document.activeElement).toBe(input);
+    const marks = document.querySelectorAll(".raw-find-match");
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks[0]?.textContent).toBe('"n":2');
+    expect(
+      document.querySelector(".raw-find-match[data-current]")?.textContent,
+    ).toBe('"n":2');
+  });
+
+  it("steps with Enter and Shift+Enter, jumping to the match's line", async () => {
+    const user = userEvent.setup();
+    options = { chunkBytes: 64 };
+    await open(user, lines(2000));
+    await user.keyboard('"n":1999}');
+    await waitFor(() => expect(count()).toBe("1 of 1"));
+    await screen.findByText('"n":1999}', { selector: "mark" });
+    await waitFor(() => expect(status()).toContain("Ln 1,999"));
+    await user.keyboard("{Backspace>9/}n");
+    await waitFor(() => expect(count()).toMatch(/of 2,000$/));
+    // The search starts at the line shown: 1,999, then on to 2,000 and back.
+    await waitFor(() => expect(count()).toBe("1,999 of 2,000"));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(status()).toContain("Ln 2,000"));
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    await waitFor(() => expect(count()).toBe("1,999 of 2,000"));
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    await waitFor(() => expect(count()).toBe("1,998 of 2,000"));
+    await waitFor(() => expect(status()).toContain("Ln 1,998"));
+  });
+
+  it("matches case and regular expressions on request, and says when a pattern is invalid", async () => {
+    const user = userEvent.setup();
+    await open(user, lines(5));
+    await user.click(
+      screen.getByRole("button", { name: "Regular expression" }),
+    );
+    await user.click(screen.getByRole("textbox", { name: "Find in text" }));
+    await user.keyboard("[[");
+    await waitFor(() => expect(count()).toBe("Invalid regular expression"));
+    await user.clear(screen.getByRole("textbox", { name: "Find in text" }));
+    await user.keyboard('"N"');
+    await waitFor(() => expect(count()).toBe("1 of 5"));
+    await user.click(screen.getByRole("button", { name: "Match case" }));
+    await waitFor(() => expect(count()).toBe("No results"));
+  });
+
+  it("closes on Escape, removes the marks and gives the focus back to the rows", async () => {
+    const user = userEvent.setup();
+    await open(user, lines(5));
+    await user.keyboard("n");
+    await waitFor(() => expect(count()).toBe("1 of 5"));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(document.querySelector(".raw-find-match")).toBeNull();
+    expect(document.activeElement?.getAttribute("role")).toBe("listitem");
+  });
+
+  it("shows the document's text as text inside a match", async () => {
+    const user = userEvent.setup();
+    show(large('<img src=x onerror="alert(1)">\n{"n":1}'))
+      .store.getState()
+      .setView("raw");
+    await screen.findByText('{"n":1}');
+    await user.click(screen.getAllByTestId("pager-row")[0] as HTMLElement);
+    await user.keyboard("{Control>}f{/Control}img");
+    await waitFor(() =>
+      expect(screen.getByTestId("raw-find-count").textContent).toBe("1 of 1"),
+    );
+    expect(document.querySelector("img")).toBeNull();
+  });
+});

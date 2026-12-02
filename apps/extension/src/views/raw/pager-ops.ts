@@ -9,6 +9,11 @@ import {
 } from "../../platform/doc/line-index";
 import { readBytes } from "../../platform/doc/read";
 import type { Handlers, Op } from "../../platform/workers/protocol";
+import {
+  searchChunks,
+  type TextQuery,
+  type TextSearchResult,
+} from "./text-search";
 
 export type PagerRow = {
   /** From 0; the list's index. */
@@ -43,6 +48,8 @@ export type PagerOps = {
   >;
   rowAt: Op<{ readonly byteOffset: number }, number>;
   rowOfLine: Op<{ readonly line: number }, number | null>;
+  /** Every match of the query in the document; progress is the count so far. */
+  find: Op<{ readonly query: TextQuery }, TextSearchResult, number>;
 };
 
 export type PagerHandlers = Handlers<PagerOps>;
@@ -148,5 +155,16 @@ export function createPagerHandlers({
 
     rowAt: ({ byteOffset }) => current().lines.rowAt(byteOffset),
     rowOfLine: ({ line }) => current().lines.rowOfLine(line),
+
+    find({ query }, { progress, signal }) {
+      const { source } = current();
+      async function* chunks() {
+        for (let at = 0; at < source.size; at += chunkBytes) {
+          signal.throwIfAborted();
+          yield await readBytes(source, at, at + chunkBytes);
+        }
+      }
+      return searchChunks(chunks(), query, progress);
+    },
   };
 }

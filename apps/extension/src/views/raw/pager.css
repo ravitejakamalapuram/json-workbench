@@ -101,3 +101,56 @@
   background: var(--raised);
   font: var(--type-label);
 }
+
+/* Find (Mod+F): the Go to line card with the tree search's controls. */
+.raw-find {
+  gap: var(--space-1);
+}
+
+.raw-find-option {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--ink-muted);
+  font: var(--type-label);
+  cursor: pointer;
+}
+
+.raw-find-option:hover:not(:disabled) {
+  border-color: var(--line);
+}
+
+.raw-find-option[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--accent);
+}
+
+.raw-find-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.raw-find-count {
+  min-width: 64px;
+  color: var(--ink-muted);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.raw-find .raw-goto-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* As the editor marks its matches (editor.css .cm-searchMatch). */
+.raw-find-match {
+  background: var(--warn-bg);
+  color: inherit;
+}
+
+.raw-find-match[data-current] {
+  outline: 1px solid var(--accent);
+  background: var(--selected);
+}

@@ -38,7 +38,7 @@ export const LIMITS = {
     "worker-doc": 17,
     "worker-export": 10,
     "worker-features-yaml": 35,
-    "worker-pager": 3,
+    "worker-pager": 4,
     "worker-query": 14,
     "worker-raw": 6,
     "worker-search": 3,
