@@ -251,6 +251,42 @@ describe("expand all", () => {
     expect(row("/customer")).toBeDefined();
   });
 
+  it.each([
+    ["wide", 1400],
+    ["narrow", 400],
+  ])("runs from the toolbar buttons (%s)", async (_width, width) => {
+    vi.stubGlobal("innerWidth", width);
+    try {
+      const user = userEvent.setup();
+      const { store } = await showTree(ORDER);
+      const Toolbar = treeView.Toolbar!;
+      renderWithStore(<Toolbar doc={store.getState().docs[0]!} />, {
+        store,
+      });
+      const expand = screen.getByRole("button", { name: "Expand all" });
+      expect(expand.textContent).toBe("⊞");
+      expect(expand.title).toMatch(/^Expand all \((Ctrl Shift E|⌘⇧E)\)$/);
+      await user.click(expand);
+      await findRow("/nested/deep/flag");
+      await user.click(screen.getByRole("button", { name: "Collapse all" }));
+      await waitFor(() => expect(row("/customer/name")).toBeUndefined());
+      expect(row("/customer")).toBeDefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("starts a new pass when the rows changed while one ran", async () => {
+    await showTree(ORDER);
+    await act(async () => {
+      const first = runAction(action("tree.expandAll"), ctx());
+      await runAction(action("tree.collapseAll"), ctx());
+      await runAction(action("tree.expandAll"), ctx());
+      await first;
+    });
+    await findRow("/nested/deep/flag");
+  });
+
   it("stops before LIMITS.expandAllRows rows", async () => {
     // 30 objects of 400 members: opening all would show 12,031 rows.
     const record = `{${Array.from({ length: 400 }, (_, i) => `"k${i}":${i}`).join(",")}}`;
@@ -274,6 +310,34 @@ describe("expand all, at its limit", () => {
     return shown;
   }
   const notice = () => screen.getByRole("status").textContent;
+
+  it("keeps the notice when a second Expand all starts while one runs", async () => {
+    const record = `{${Array.from({ length: 400 }, (_, i) => `"k${i}":${i}`).join(",")}}`;
+    await showWithStatus(`[${Array(30).fill(record).join(",")}]`);
+    await act(() =>
+      Promise.all([
+        runAction(action("tree.expandAll"), ctx()),
+        runAction(action("tree.expandAll"), ctx()),
+      ]),
+    );
+    expect(notice()).toBe("Expand all stopped at 10,000 rows.");
+  });
+
+  it("joins a double click that starts with the root row closed", async () => {
+    const user = userEvent.setup();
+    const record = `{${Array.from({ length: 400 }, (_, i) => `"k${i}":${i}`).join(",")}}`;
+    await showWithStatus(`[${Array(30).fill(record).join(",")}]`);
+    await user.click(row("")!.querySelector(".tree-toggle")!);
+    await waitFor(() => expect(row("/0")).toBeUndefined());
+    // The second click lands once the first has opened the root row.
+    await act(async () => {
+      const first = runAction(action("tree.expandAll"), ctx());
+      await findRow("/0");
+      await runAction(action("tree.expandAll"), ctx());
+      await first;
+    });
+    expect(notice()).toBe("Expand all stopped at 10,000 rows.");
+  });
 
   it("says where it stopped", async () => {
     // 30 objects of 400 members: opening all would show 12,031 rows.
