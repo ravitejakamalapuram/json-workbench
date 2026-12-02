@@ -1,4 +1,4 @@
-// Raw above LIMITS.rawEditChars: the document as read-only lines in the
+// Raw above LIMITS.rawEditChars (until "Edit anyway"): the document as read-only lines in the
 // shell's VirtualList. A worker counts rows once and reads the few on screen,
 // so nothing on this thread grows with the file (TARGET.md section 5).
 import {

@@ -253,6 +253,8 @@ export interface DocumentModel {
   readonly markers: Readonly<Partial<Record<MarkerSource, readonly Marker[]>>>;
   /** Changed in Raw since it was opened. */
   readonly edited: boolean;
+  /** Raw holds it in the editor even above LIMITS.rawEditChars: "Edit anyway" was chosen, or an edit made it grow. */
+  readonly inEditor?: true;
 }
 
 /** Text from a paste, a page or DevTools is wrapped in a Blob the moment it arrives. */
@@ -308,8 +310,10 @@ export interface DocumentSlice {
   closeDocument(id: DocId): void;
   /** null shows the start screen in a "New tab" beside the open documents. */
   setActiveDocument(id: DocId | null): void;
-  /** Raw only, text up to LIMITS.rawEditChars: replaces `source`, sets `edited` and re-indexes in the worker. */
+  /** Raw only, text up to LIMITS.rawEditAnywayBytes: replaces `source`, sets `edited` and `inEditor` and re-indexes in the worker. */
   editDocument(id: DocId, text: string): void;
+  /** Raw shows the document in the editor from now on, whatever its size ("Edit anyway"). */
+  holdInEditor(id: DocId): void;
   /** Stops indexing; the document becomes failed with "Indexing cancelled." */
   cancelIndexing(id: DocId): void;
   /** A view found the document unreadable (its file changed on disk): disposes the index and shows `message`. The first failure stands. */

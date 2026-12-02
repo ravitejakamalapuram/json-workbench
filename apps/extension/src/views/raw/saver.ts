@@ -1,7 +1,6 @@
 import type { EditorView } from "@codemirror/view";
 import type { DocId } from "../../platform/types";
 import type { AppStore } from "../../store";
-import { holdInEditor } from "./paged";
 import { rawState } from "./raw-state";
 
 /** The pause after the last keystroke before the text goes to the doc engine. */
@@ -40,8 +39,6 @@ export class Saver {
     clearTimeout(this.timer);
     if (!this.pending || !this.view) return;
     this.pending = false;
-    // Text grown past the pager's threshold stays in the editor.
-    holdInEditor(this.docId);
     try {
       this.store
         .getState()

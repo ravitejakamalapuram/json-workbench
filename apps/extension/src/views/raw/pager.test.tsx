@@ -13,7 +13,7 @@ import {
 import { changedBlob, GatedBlob } from "../../testing/blobs";
 import { documentFixture, fakeIndex } from "../../testing/fixtures";
 import { fakeWorker } from "../../testing/fake-worker";
-import { useAppStoreApi } from "../../store";
+import { useAppStore, useAppStoreApi } from "../../store";
 import { createTestStore, renderWithStore } from "../../testing/render";
 import { rawProblemDetails, rawView } from ".";
 import type { Handlers } from "../../platform/workers/protocol";
@@ -121,13 +121,29 @@ describe("the pager", () => {
 
   it("hands a document up to 20 MB to the editor on Edit anyway", async () => {
     const user = userEvent.setup();
-    const doc = large('{"n":1}', { id: "edit-anyway" });
-    show(doc);
+    const store = createTestStore();
+    const doc = large('{"n":1}', { format: "json" });
+    store.setState({ docs: [doc], activeDocId: doc.id });
+    /** The front document as the store has it now, as the shell passes it. */
+    function Front() {
+      const front = useAppStore((state) => state.docs[0]);
+      return front ? (
+        <Suspense fallback={null}>
+          <rawView.Component doc={front} />
+          {rawView.StatusBar && <rawView.StatusBar doc={front} />}
+        </Suspense>
+      ) : null;
+    }
+    renderWithStore(<Front />, { store });
     await screen.findByText('{"n":1}');
     const format = () =>
       rawView.actions
         ?.find((a) => a.id === "raw.format")
-        ?.when?.({ state: { view: "raw" } as never, doc, node: undefined });
+        ?.when?.({
+          state: { ...store.getState(), view: "raw" },
+          doc: store.getState().docs[0],
+          node: undefined,
+        });
     expect(format()).toBe(false);
     await user.click(
       await screen.findByRole("button", { name: "Edit anyway" }),
@@ -139,7 +155,9 @@ describe("the pager", () => {
     );
     expect(screen.queryByTestId("raw-pager")).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit anyway" })).toBeNull();
-    // The editor holds it now: Format is back, and a remount keeps the editor.
+    // The document says so, so the toolbar offers Format again and Raw shown
+    // again later is the editor.
+    expect(store.getState().docs[0]?.inEditor).toBe(true);
     expect(format()).toBe(true);
   });
 
