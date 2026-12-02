@@ -28,7 +28,8 @@ export function usePasteSide(active: boolean): void {
       event.preventDefault();
       const state = store.getState();
       const left = state.compareLeft;
-      const side = left.kind === "text" && left.text === "" ? "left" : "right";
+      const side =
+        left.kind === "text" && left.text.trim() === "" ? "left" : "right";
       if (!file && text.length <= LIMITS.compareTextChars) {
         state.setCompareSide(side, { kind: "text", text });
         return;

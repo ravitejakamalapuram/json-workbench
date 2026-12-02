@@ -398,4 +398,13 @@ describe("Compare inputs with nothing open", () => {
       pointer: "",
     });
   });
+
+  it("treats a left box of only whitespace as empty for a page paste", async () => {
+    const { store } = await renderCompare({ docs: [] });
+    act(() =>
+      store.getState().setCompareSide("left", { kind: "text", text: " \n" }),
+    );
+    act(() => paste(LEFT));
+    expect(store.getState().compareLeft).toEqual({ kind: "text", text: LEFT });
+  });
 });

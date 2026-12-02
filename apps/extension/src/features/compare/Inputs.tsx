@@ -209,7 +209,9 @@ export function Inputs({
       box.current?.querySelector<HTMLElement>(selector);
     const { compareLeft } = store.getState();
     const target =
-      compareLeft.kind === "text" && compareLeft.text === "" ? "left" : "right";
+      compareLeft.kind === "text" && compareLeft.text.trim() === ""
+        ? "left"
+        : "right";
     (running
       ? find('[data-testid="compare-cancel"]')
       : (find(`[data-testid="compare-${target}"] textarea`) ??
@@ -230,7 +232,7 @@ export function Inputs({
         const files = [...event.dataTransfer.files];
         if (event.defaultPrevented || files.length === 0) return;
         event.preventDefault();
-        const empty = left.kind === "text" && left.text === "";
+        const empty = left.kind === "text" && left.text.trim() === "";
         onFiles(empty ? "left" : "right")(files);
       }}
     >
