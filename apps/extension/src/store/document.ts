@@ -157,7 +157,7 @@ export function createDocumentSlice({
       },
 
       setActiveDocument: (id) => {
-        if (find(id)) set({ activeDocId: id });
+        if (id === null || find(id)) set({ activeDocId: id });
       },
 
       editDocument: (id, text) => {
