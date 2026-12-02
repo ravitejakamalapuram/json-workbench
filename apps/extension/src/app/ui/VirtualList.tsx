@@ -49,6 +49,8 @@ type VirtualListProps = {
   /** Called with the mounted range [start, end); pass a stable function. */
   readonly onRangeChange?: (start: number, end: number) => void;
   readonly ref?: Ref<VirtualListHandle>;
+  /** Makes the scroller itself the tab stop, for a list whose rows take no focus: arrow keys then scroll it natively. */
+  readonly focusable?: boolean;
 };
 
 type Position = { readonly top: number; readonly scrollTop: number };
@@ -68,6 +70,7 @@ export function VirtualList({
   header,
   onRangeChange,
   ref,
+  focusable,
 }: VirtualListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const forcedHeight = useContext(ViewportHeightContext);
@@ -177,6 +180,7 @@ export function VirtualList({
       role={role}
       aria-label={label}
       aria-rowcount={grid ? count + headerRows : undefined}
+      tabIndex={focusable ? 0 : undefined}
       onScroll={onScroll}
     >
       {header !== undefined && (

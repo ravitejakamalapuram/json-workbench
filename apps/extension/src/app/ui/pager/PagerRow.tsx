@@ -40,7 +40,8 @@ type PagerRowProps = {
   readonly active: boolean;
   readonly error: boolean;
   readonly marks?: readonly Mark[];
-  readonly onSelect: (index: number) => void;
+  /** Without it the row takes no focus and no clicks: the list scrolls as a whole (DocText). */
+  readonly onSelect?: (index: number) => void;
 };
 
 /**
@@ -66,8 +67,8 @@ export function PagerRow({
       data-error={error || undefined}
       // The tint and the wavy underline are visual; this is what a screen reader hears.
       aria-description={error ? "Syntax error" : undefined}
-      tabIndex={stop ? 0 : -1}
-      onClick={() => onSelect(index)}
+      tabIndex={onSelect ? (stop ? 0 : -1) : undefined}
+      onClick={onSelect && (() => onSelect(index))}
     >
       <span className="pager-number">
         {row && !row.continued ? row.line : ""}

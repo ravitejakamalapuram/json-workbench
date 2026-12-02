@@ -2,7 +2,7 @@
 // large-file pager: a worker counts the lines and reads only those on screen,
 // so a 5 MB file scrolls end to end without its text ever being on this
 // thread. Long lines break into continued rows, so nothing is clipped.
-import { useCallback, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { VirtualList } from "../VirtualList";
 import { PagerRow } from "./PagerRow";
 import { pagerKey, usePager } from "./use-pager";
@@ -19,15 +19,6 @@ export function DocText({ source, label }: DocTextProps) {
 
 function DocTextBody({ source, label }: DocTextProps) {
   const pager = usePager(source);
-  const { show } = pager;
-  const [first, setFirst] = useState(0);
-  const onRange = useCallback(
-    (start: number, end: number) => {
-      setFirst(start);
-      show(start, end);
-    },
-    [show],
-  );
   if (pager.failure)
     return <p className="pager-message">{pager.failure.message}</p>;
   return (
@@ -41,16 +32,17 @@ function DocTextBody({ source, label }: DocTextProps) {
         role="list"
         aria-label={label}
         count={pager.rows}
-        onRangeChange={onRange}
+        // The scroller is the one tab stop; rows come and go as it scrolls,
+        // so focus on a row would be lost the moment it unmounted.
+        focusable
+        onRangeChange={pager.show}
         renderRow={(at) => (
           <PagerRow
             index={at}
             row={pager.row(at)}
-            // One row in the tab order, so the keyboard can reach the list and scroll it.
-            stop={at === first}
+            stop={false}
             active={false}
             error={false}
-            onSelect={() => undefined}
           />
         )}
       />

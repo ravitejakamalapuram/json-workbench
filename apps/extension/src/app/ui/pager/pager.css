@@ -86,3 +86,8 @@
   height: auto;
   min-height: 0;
 }
+
+/* The list clips its rows, so the focus ring sits inside the scroller. */
+.doc-text > .vlist:focus-visible {
+  outline-offset: -2px;
+}

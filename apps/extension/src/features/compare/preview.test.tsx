@@ -75,4 +75,30 @@ describe("an opened document in a Compare box", () => {
     expect(pieces.length).toBeGreaterThan(1);
     expect(pieces.join("")).toBe(`  {"bio": "${LONG}"},`);
   });
+
+  it("is one tab stop that the keyboard scrolls, so focus never sits on a row that unmounts", async () => {
+    await renderCompare({ docs: [["big.json", big]] });
+    await box().findByText('{"n": 3},');
+    expect(text().tabIndex).toBe(0);
+    for (const row of box().getAllByTestId("pager-row"))
+      expect(row.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("shows the new document's lines when the box switches to another", async () => {
+    const { store } = await renderCompare({
+      docs: [
+        ["big.json", big],
+        ["small.json", '{"only": "small"}'],
+      ],
+    });
+    await box().findByText('{"n": 3},');
+    const small = store.getState().docs.find((d) => d.name === "small.json")!;
+    act(() =>
+      store
+        .getState()
+        .setCompareSide("left", { kind: "doc", docId: small.id, pointer: "" }),
+    );
+    expect(await box().findByText('{"only": "small"}')).toBeDefined();
+    expect(box().queryByText('{"n": 3},')).toBeNull();
+  });
 });

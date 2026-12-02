@@ -8,8 +8,9 @@ const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
  * Names a lazy chunk after the directory that owns its entry module
  * ("views-raw", "features-compare", "vendor-jq-web"), so dist reads like the
  * source tree and the bundle budget can key a limit off each prefix. Pages are
- * "entry-<page>" and chunks shared by several entries are "shared"; the budget
- * finds a page's chunks from its HTML, not from these names.
+ * "entry-<page>"; a chunk split out for several others takes its modules' owner
+ * when they have one, else it is "shared". The budget finds a page's chunks
+ * from its HTML, not from these names.
  */
 export function chunkOwner(moduleId: string): string {
   const vendor = /\/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(moduleId);
@@ -22,7 +23,7 @@ export function chunkOwner(moduleId: string): string {
 }
 
 /** A chunk split out for several lazy chunks keeps its owner's name when all its modules have one. */
-const named = ({
+export const named = ({
   facadeModuleId,
   moduleIds,
 }: {
