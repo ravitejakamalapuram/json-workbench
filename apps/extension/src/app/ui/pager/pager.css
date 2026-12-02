@@ -1,0 +1,88 @@
+/* A document's lines on 28 px rows, read-only: Lumen's code type, a 56 px
+   gutter for the line number and the text from there, as in the editor.
+   Raw's large-file pager and Compare's input previews both draw these. */
+
+.pager-row {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  /* A piece of a long line is as wide as its text; the list scrolls sideways. */
+  min-width: max-content;
+  color: var(--ink);
+  font: var(--type-code);
+  white-space: pre;
+  cursor: default;
+}
+
+.pager-row[data-active] {
+  background: var(--selected);
+}
+
+/* The list clips its rows, so the ring sits inside the row. */
+.pager-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.pager-number {
+  flex: none;
+  box-sizing: border-box;
+  /* 56 px, as in the editor, and wider once the line numbers need it, with a
+     little room to their left. */
+  width: max(56px, calc(var(--digits) * 1ch + var(--space-4) + var(--space-2)));
+  padding-right: var(--space-4);
+  color: var(--ink-muted);
+  text-align: right;
+  user-select: none;
+}
+
+.pager-text {
+  padding-right: var(--space-4);
+}
+
+/* The error: a tinted row, a bold colored number and a wavy underline, so it
+   is never color alone (as in the editor). */
+.pager-row[data-error] {
+  background: var(--danger-bg);
+}
+
+.pager-row[data-error] .pager-number {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.pager-row[data-error] .pager-text {
+  text-decoration: underline wavy var(--danger);
+  text-underline-offset: 4px;
+}
+
+.find-match {
+  background: var(--warn-bg);
+  color: inherit;
+}
+
+.find-match[data-current] {
+  outline: 1px solid var(--accent);
+  background: var(--selected);
+}
+
+.pager-message {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--ink-muted);
+}
+
+/* DocText fills its box; the list inside scrolls both ways. */
+.doc-text {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.doc-text > .vlist {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}

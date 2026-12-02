@@ -21,11 +21,13 @@ import {
   createPagerHandlers,
   type PagerOps,
   type PagerOptions,
-} from "./pager-ops";
-import { spawnPagerWorker } from "./pager-spawn";
+} from "../../app/ui/pager/pager-ops";
+import { spawnPagerWorker } from "../../app/ui/pager/pager-spawn";
 import { IDLE, rawState } from "./raw-state";
 
-vi.mock("./pager-spawn", () => ({ spawnPagerWorker: vi.fn() }));
+vi.mock("../../app/ui/pager/pager-spawn", () => ({
+  spawnPagerWorker: vi.fn(),
+}));
 
 /** Small rows and chunks, so the tests cross every seam with a few lines. */
 let options: PagerOptions = {};
@@ -91,8 +93,8 @@ const mounted = () =>
   screen
     .getAllByTestId("pager-row")
     .map((row) => [
-      row.querySelector(".raw-pager-number")?.textContent,
-      row.querySelector(".raw-pager-text")?.textContent,
+      row.querySelector(".pager-number")?.textContent,
+      row.querySelector(".pager-text")?.textContent,
     ]);
 const status = () => screen.getByTestId("status-bar").textContent;
 
@@ -566,11 +568,11 @@ describe("find", () => {
     // 2 and 20 to 29.
     await waitFor(() => expect(count()).toBe("1 of 11"));
     expect(document.activeElement).toBe(input);
-    const marks = document.querySelectorAll(".raw-find-match");
+    const marks = document.querySelectorAll(".find-match");
     expect(marks.length).toBeGreaterThan(0);
     expect(marks[0]?.textContent).toBe('"n":2');
     expect(
-      document.querySelector(".raw-find-match[data-current]")?.textContent,
+      document.querySelector(".find-match[data-current]")?.textContent,
     ).toBe('"n":2');
   });
 
@@ -618,7 +620,7 @@ describe("find", () => {
     await waitFor(() => expect(count()).toBe("1 of 5"));
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("search")).toBeNull();
-    expect(document.querySelector(".raw-find-match")).toBeNull();
+    expect(document.querySelector(".find-match")).toBeNull();
     expect(document.activeElement?.getAttribute("role")).toBe("listitem");
   });
 

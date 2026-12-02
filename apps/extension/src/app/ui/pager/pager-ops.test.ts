@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedBlob } from "../../testing/blobs";
+import { changedBlob } from "../../../testing/blobs";
 import {
   createPagerHandlers,
   MAX_ROWS_PER_CALL,

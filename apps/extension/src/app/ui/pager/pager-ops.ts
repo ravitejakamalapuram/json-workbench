@@ -2,13 +2,13 @@
 // for its rows, then read the few rows on screen (TARGET.md section 5). The
 // pager reads `source` itself, not the doc worker's index, because an invalid
 // document keeps no index and Raw is the view that shows it.
-import { MiB } from "../../platform/types";
+import { MiB } from "../../../platform/types";
 import {
   LineIndex,
   type LineIndexOptions,
-} from "../../platform/doc/line-index";
-import { readBytes } from "../../platform/doc/read";
-import type { Handlers, Op } from "../../platform/workers/protocol";
+} from "../../../platform/doc/line-index";
+import { readBytes } from "../../../platform/doc/read";
+import type { Handlers, Op } from "../../../platform/workers/protocol";
 import {
   searchChunks,
   type TextQuery,

@@ -77,6 +77,8 @@
 }
 
 .compare-box {
+  /* A grid or flex child: without this an opened file's rows would stretch it. */
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -119,7 +121,6 @@
   font-weight: 500;
 }
 
-.compare-preview,
 .compare-text {
   flex: 1;
   margin: 0;

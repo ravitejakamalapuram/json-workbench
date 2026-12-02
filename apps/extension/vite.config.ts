@@ -21,8 +21,18 @@ export function chunkOwner(moduleId: string): string {
   return own[2] ? `${own[1]}-${own[2]}` : own[1];
 }
 
-const named = ({ facadeModuleId }: { facadeModuleId: string | null }) =>
-  facadeModuleId ? chunkOwner(facadeModuleId) : "shared";
+/** A chunk split out for several lazy chunks keeps its owner's name when all its modules have one. */
+const named = ({
+  facadeModuleId,
+  moduleIds,
+}: {
+  facadeModuleId: string | null;
+  moduleIds: readonly string[];
+}) => {
+  if (facadeModuleId) return chunkOwner(facadeModuleId);
+  const owners = new Set(moduleIds.map(chunkOwner));
+  return owners.size === 1 ? [...owners][0]! : "shared";
+};
 
 export default defineConfig({
   plugins: [react()],

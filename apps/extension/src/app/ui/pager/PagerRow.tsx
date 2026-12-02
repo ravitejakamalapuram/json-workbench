@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import "./pager.css";
 import type { PagerRow as Row } from "./pager-ops";
 
 /** A find match in the row's text, in characters. */
@@ -18,7 +19,7 @@ function withMarks(text: string, marks: readonly Mark[]): ReactNode {
     parts.push(
       <mark
         key={mark.from}
-        className="raw-find-match"
+        className="find-match"
         data-current={mark.current || undefined}
       >
         {text.slice(mark.from, mark.to)}
@@ -58,7 +59,7 @@ export function PagerRow({
   return (
     <div
       role="listitem"
-      className="raw-pager-row"
+      className="pager-row"
       data-testid="pager-row"
       data-row={index}
       data-active={active || undefined}
@@ -68,10 +69,10 @@ export function PagerRow({
       tabIndex={stop ? 0 : -1}
       onClick={() => onSelect(index)}
     >
-      <span className="raw-pager-number">
+      <span className="pager-number">
         {row && !row.continued ? row.line : ""}
       </span>
-      <span className="raw-pager-text">
+      <span className="pager-text">
         {row ? withMarks(row.text, marks) : "…"}
       </span>
     </div>

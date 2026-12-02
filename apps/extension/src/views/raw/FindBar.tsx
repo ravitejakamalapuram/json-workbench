@@ -4,7 +4,7 @@ import {
   type TextMatch,
   type TextQuery,
   type TextSearchResult,
-} from "./text-search";
+} from "../../app/ui/pager/text-search";
 
 /** Typing pauses this long before the document is searched again. */
 const DEBOUNCE_MS = 150;
