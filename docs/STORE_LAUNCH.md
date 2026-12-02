@@ -58,8 +58,9 @@ Rebuild after changing it.
 4. **Privacy practices** tab (this is where most reviews stall — be precise):
    - Single purpose: paste the single-purpose line from `STORE_LISTING.md`.
    - Permission justifications: paste the per-permission reasons from
-     `STORE_LISTING.md` for `sidePanel` and `storage`, the only permissions the
-     manifest declares.
+     `STORE_LISTING.md` for `sidePanel`, `storage`, `activeTab` and `scripting`,
+     the only permissions the manifest declares (none of them shows an install
+     warning).
    - Data usage: check **does not collect** user data; certify the disclosures.
    - Provide a privacy policy URL if the form requires one (a short page stating
      "all processing is local; no data is collected or transmitted" is enough).

@@ -15,7 +15,7 @@ A local-first Chrome side panel for reading, fixing and converting JSON, includi
 
 ## Privacy
 
-Your JSON never leaves the browser. There is no server, no telemetry and no analytics, and the content security policy stops the extension's pages from loading or connecting to anything outside the extension. The extension asks for two permissions, `sidePanel` and `storage` (your settings). See [PRIVACY.md](PRIVACY.md).
+Your JSON never leaves the browser. There is no server, no telemetry and no analytics, and the content security policy stops the extension's pages from loading or connecting to anything outside the extension. The extension asks for four permissions: `sidePanel`, `storage` (your settings), and `activeTab` with `scripting`, so that clicking the toolbar button on a JSON page opens that page in the side panel. It has no host permissions and never reads a page you did not click it on. See [PRIVACY.md](PRIVACY.md).
 
 ## Develop
 

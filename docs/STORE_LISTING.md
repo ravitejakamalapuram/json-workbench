@@ -40,8 +40,11 @@ JSONL and YAML data locally in the browser.
   opened and the one-time review-note flags on your device. Nothing stored leaves
   it, and Settings → "Clear local data" removes it.
 
-The extension requests no host permissions, runs no content script on any page and
-reads no tab. It loads no remote code.
+- `activeTab` — Lets the side panel read the page in front after you click the toolbar button on it, so a JSON response you opened (an API URL) appears as a document. It grants access to that one tab, only until it navigates, and only on a click.
+- `scripting` — Runs one function in that clicked tab to read the JSON text the page already shows. It runs nowhere else and never fetches the URL again.
+
+The extension requests no host permissions and runs no content script on any page;
+it reads only a tab you click its toolbar button on. It loads no remote code.
 
 Data usage disclosure (for the store form): this item does NOT collect or
 transmit user data. All processing is local; no analytics, no remote calls.

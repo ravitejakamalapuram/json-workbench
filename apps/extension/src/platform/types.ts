@@ -22,8 +22,8 @@ export const LIMITS = {
   rawPageBytes: 1 * MiB,
   /** In-page "Open in Workbench" handoff through storage.session (10 MiB quota, measured in the first build). */
   handoffBytes: 8 * MiB,
-  /** "Import active tab" text in the sendMessage reply (64 MiB ceiling, measured in the first build). */
-  activeTabBytes: 32 * MiB,
+  /** The JSON page the side panel reads after a toolbar click (platform/page-source.ts). Measured in Chromium 158 on a settled page: 31 MB opens in 0.8 s and 68 MB in 1.6 s; a 106 MB page never arrived. */
+  activeTabBytes: 64 * MiB,
   /** A string expanded as embedded JSON; the main thread holds it while the worker indexes it. */
   embeddedChars: 1 * MiB,
   /** A pasted Compare side; larger inputs load from an open document instead. */
