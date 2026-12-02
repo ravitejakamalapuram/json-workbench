@@ -194,18 +194,6 @@ export function SideBox(props: SideBoxProps) {
       {doc && !notLoaded && (
         <p className="compare-box-foot muted">
           {bytesText(doc.source.size, sizeText)}
-          {/* Small enough to be a text box: an editable copy, unlinked from the tab. */}
-          {doc.source.size <= LIMITS.compareTextChars && (
-            <Button
-              onClick={() =>
-                void doc.source
-                  .text()
-                  .then((text) => onChange({ kind: "text", text }))
-              }
-            >
-              Edit a copy
-            </Button>
-          )}
         </p>
       )}
     </div>

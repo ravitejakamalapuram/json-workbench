@@ -9,10 +9,12 @@ import { Button } from "../../app/ui/Button";
 import { Kbd } from "../../app/ui/Kbd";
 import { sizeText } from "../../platform/doc/size-text";
 import { OPEN_ACCEPT } from "../../platform/formats";
-import { MiB } from "../../platform/types";
+import { LIMITS, MiB } from "../../platform/types";
 import { useAppStore, useAppStoreApi } from "../../store";
 import type { CompareSide } from "../../store/compare";
 import { COMPARE_ACTIONS } from "./action-ids";
+import { IdenticalNote } from "./Identical";
+import type { RunResult } from "./rows";
 import { SAMPLE_LEFT, SAMPLE_RIGHT } from "./sample";
 import { SideBox } from "./SideBox";
 import {
@@ -46,7 +48,12 @@ function statusLine(
   return `Left ${size(left, bytes[0])} · Right ${size(right, bytes[1])}`;
 }
 
-export function Inputs() {
+export function Inputs({
+  identical,
+}: {
+  /** A finished run that found no differences, shown over the boxes. */
+  readonly identical?: RunResult;
+} = {}) {
   const store = useAppStoreApi();
   const actions = useActionList();
   const left = useAppStore((s) => s.compareLeft);
@@ -77,16 +84,24 @@ export function Inputs() {
         : null;
     if (closed && !usable)
       store.getState().setCompareSide("left", { kind: "text", text: "" });
-    else if (usable && (closed || (first && empty)))
-      store
-        .getState()
-        .setCompareSide("left", { kind: "doc", docId: usable, pointer: "" });
+    else if (usable && (closed || (first && empty))) pick("left", usable);
+    // pick is rebuilt every render; the inputs above are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, left, right, docs, activeDocId]);
   // A right side whose document closed is empty again.
   useEffect(() => {
     if (right.kind === "doc" && !docOf(right, docs))
       store.getState().setCompareSide("right", { kind: "text", text: "" });
   }, [store, right, docs]);
+
+  // The note describes the sides it ran on: a changed side clears it.
+  const ran = useRef(identical ? { left, right } : null);
+  useEffect(() => {
+    if (!identical) ran.current = null;
+    else if (!ran.current) ran.current = { left, right };
+    else if (ran.current.left !== left || ran.current.right !== right)
+      store.getState().resetCompare();
+  }, [store, identical, left, right]);
 
   const bytes = [sideBytes(left, docs), sideBytes(right, docs)] as const;
   const tooLarge = bytes[0] + bytes[1] > limitMb * MiB;
@@ -107,8 +122,32 @@ export function Inputs() {
   }, [store, canRun]);
   useActionHandler(COMPARE_ACTIONS.run, run);
 
+  // A tab picked for a side, small enough to be text, is copied into the box
+  // to edit there; a larger one, or one still opening, stays a read-only link.
+  function pick(side: "left" | "right", docId: string) {
+    const state = store.getState();
+    const doc = state.docs.find((d) => d.id === docId);
+    const link = { kind: "doc", docId, pointer: "" } as const;
+    if (
+      !doc ||
+      doc.status.kind !== "ready" ||
+      doc.source.size > LIMITS.compareTextChars
+    ) {
+      state.setCompareSide(side, link);
+      return;
+    }
+    void doc.source.text().then((text) => {
+      // Unless the side changed while the text was read.
+      const now = store.getState();
+      const before = side === "left" ? state.compareLeft : state.compareRight;
+      const after = side === "left" ? now.compareLeft : now.compareRight;
+      if (after === before) now.setCompareSide(side, { kind: "text", text });
+    });
+  }
   const setSide = (side: "left" | "right") => (value: CompareSide) =>
-    store.getState().setCompareSide(side, value);
+    value.kind === "doc"
+      ? pick(side, value.docId)
+      : store.getState().setCompareSide(side, value);
 
   function openAs(
     side: "left" | "right",
@@ -229,6 +268,7 @@ export function Inputs() {
           </Button>
         )}
       </div>
+      {identical && <IdenticalNote result={identical} />}
       {(tooLarge || loadError?.tooLarge) && (
         <div className="compare-banner" role="alert">
           <strong>

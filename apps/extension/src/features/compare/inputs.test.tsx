@@ -74,7 +74,7 @@ describe("Compare inputs (c1)", () => {
   });
 
   it("offers the most recent other tab for the right side", async () => {
-    const { user, store } = await renderCompare({
+    const { user } = await renderCompare({
       docs: [
         ["orders.json", LEFT],
         ["orders-v2.json", RIGHT],
@@ -83,12 +83,8 @@ describe("Compare inputs (c1)", () => {
     await user.click(
       right().getByRole("button", { name: "Use orders-v2.json" }),
     );
-    const id = store.getState().docs[1]!.id;
-    expect(store.getState().compareRight).toEqual({
-      kind: "doc",
-      docId: id,
-      pointer: "",
-    });
+    // Copied into the box, to edit there.
+    await waitFor(() => expect(rightBox().value).toBe(RIGHT));
     await waitFor(() => expect(runButton().disabled).toBe(false));
   });
 
@@ -352,12 +348,11 @@ describe("Compare inputs with nothing open", () => {
     expect(left().getByRole("button", { name: "Try a sample" })).toBeDefined();
   });
 
-  it("turns an open tab into an editable copy", async () => {
-    const { user, store } = await renderCompare({
+  it("copies the open document into the left box when Compare opens", async () => {
+    const { store } = await renderCompare({
       docs: [["orders.json", LEFT]],
+      linkLeft: false,
     });
-    await left().findByText("Valid");
-    await user.click(left().getByRole("button", { name: "Edit a copy" }));
     await waitFor(() =>
       expect(store.getState().compareLeft).toEqual({
         kind: "text",
@@ -367,5 +362,40 @@ describe("Compare inputs with nothing open", () => {
     expect(
       (left().getByLabelText("Left JSON") as HTMLTextAreaElement).value,
     ).toBe(LEFT);
+  });
+
+  it("copies a tab picked in the source menu, and links one above 2 MiB", async () => {
+    const { store } = await renderCompare({
+      docs: [
+        ["orders.json", LEFT],
+        ["huge.json", RIGHT],
+      ],
+    });
+    const [, huge] = store.getState().docs;
+    const select = right().getByLabelText("Right source");
+    fireEvent.change(select, { target: { value: huge!.id } });
+    await waitFor(() => expect(rightBox().value).toBe(RIGHT));
+    act(() => {
+      store.setState({
+        docs: store.getState().docs.map((d) =>
+          d.id === huge!.id
+            ? {
+                ...d,
+                source: Object.defineProperty(new Blob([RIGHT]), "size", {
+                  value: 3 * MiB,
+                }),
+              }
+            : d,
+        ),
+      });
+    });
+    fireEvent.change(right().getByLabelText("Right source"), {
+      target: { value: huge!.id },
+    });
+    expect(store.getState().compareRight).toEqual({
+      kind: "doc",
+      docId: huge!.id,
+      pointer: "",
+    });
   });
 });

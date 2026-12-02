@@ -271,22 +271,23 @@ describe("Compare result, identical (c3)", () => {
         await screen.findByText("The two documents have the same 3 values."),
       ).toBeDefined();
       expect(screen.getByText(why)).toBeDefined();
-      expect(screen.getByText("0 changes")).toBeDefined();
-      await user.click(
-        screen.getAllByRole("button", { name: "Edit inputs" })[0]!,
+      // Over the inputs, which stay editable; a change clears the note.
+      const box = within(screen.getByTestId("compare-right")).getByLabelText(
+        "Right JSON",
       );
+      await user.type(box, " ");
       expect(store.getState().compareStatus.kind).toBe("idle");
+      expect(
+        screen.queryByText("The two documents have the same 3 values."),
+      ).toBeNull();
     },
   );
 });
 
 describe("Compare result, identical (c3), keys", () => {
-  it("focuses Edit inputs and goes back with Escape or the palette action", async () => {
+  it("clears the note with Escape or the palette action", async () => {
     const { user, store } = await compared('{"a":1}', '{"a":1}');
     await screen.findByText("The two documents have the same 2 values.");
-    await waitFor(() =>
-      expect(document.activeElement?.textContent).toBe("Edit inputs"),
-    );
     await user.keyboard("{Escape}");
     expect(store.getState().compareStatus.kind).toBe("idle");
     await act(() => store.getState().runCompare());
