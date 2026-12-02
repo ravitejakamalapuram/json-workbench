@@ -20,7 +20,7 @@ JSON Workbench is a local-first tool for reading and fixing JSON. Open a file, p
 
 - Tree: browse any document as a tree, search keys and values, copy a value's path, and expand JSON hidden inside a string (a double-encoded API response) into a tree of its own. Numbers keep every digit, including integers too large for a JavaScript number.
 - Raw: edit the text in a code editor. A syntax error shows its line and column with a one-click fix for common mistakes: trailing or missing commas, single quotes, unquoted keys, comments. Format and minify.
-- Large files: a large file is indexed in chunks in a background worker, so the first rows appear while the rest is still being read. Files above 2 MB open in a paged, read-only raw view.
+- Large files: a large file is indexed in chunks in a background worker, so the first rows appear while the rest is still being read. Files above 2 MB open in a paged, read-only raw view; up to 20 MB, Edit anyway opens them in the editor.
 - JWT: paste a token to read its header and payload.
 - YAML: open YAML as JSON and save JSON as YAML.
 - Export: save as JSON, JSONL, NDJSON, CSV or TSV, or save the file as it is.

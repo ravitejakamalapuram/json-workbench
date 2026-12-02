@@ -70,15 +70,22 @@ function marksOf(
   return marks;
 }
 
-export default function RawPager({ doc }: ViewProps) {
+type RawPagerProps = ViewProps & {
+  /** Hands the document to the editor; absent when it is too large or not JSON text. */
+  readonly onEditAnyway?: (() => void) | undefined;
+};
+
+export default function RawPager({ doc, onEditAnyway }: RawPagerProps) {
   const { status } = doc;
   // A refused or unreadable document is not read again here.
   if (status.kind === "failed")
     return <p className="raw-message">{status.message}</p>;
-  return <PagerBody key={keyOf(doc.source)} doc={doc} />;
+  return (
+    <PagerBody key={keyOf(doc.source)} doc={doc} onEditAnyway={onEditAnyway} />
+  );
 }
 
-function PagerBody({ doc }: ViewProps) {
+function PagerBody({ doc, onEditAnyway }: RawPagerProps) {
   const { status, source } = doc;
   const pager = usePager(source);
   const { rows, scanning, show, rowAt, rowOfLine, find } = pager;
@@ -130,6 +137,7 @@ function PagerBody({ doc }: ViewProps) {
         goToError: (at: ParseIssue) =>
           void rowAt(at.byteOffset).then(setTarget, () => undefined),
         goToLine: () => setGoTo(true),
+        ...(onEditAnyway && { editAnyway: onEditAnyway }),
         find: () => {
           setFinding(true);
           // Already open: Mod+F goes back to its input.
@@ -140,7 +148,7 @@ function PagerBody({ doc }: ViewProps) {
       },
     });
     return () => rawState.setState(IDLE);
-  }, [rowAt]);
+  }, [rowAt, onEditAnyway]);
 
   const here = pager.row(active);
   const line = here?.line;

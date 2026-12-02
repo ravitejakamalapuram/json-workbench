@@ -167,7 +167,7 @@ export function createDocumentSlice({
         // Bytes, as the engine and Raw count: a UTF-16 length would let
         // multi-byte text past the limit, and the toolbar would drop Format
         // and Minify for a document the editor still holds.
-        if (source.size > LIMITS.rawEditChars)
+        if (source.size > LIMITS.rawEditAnywayBytes)
           throw new TooLargeError(
             "This document is too large to edit. Raw shows it read-only.",
           );

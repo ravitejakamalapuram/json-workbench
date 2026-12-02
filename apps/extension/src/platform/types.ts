@@ -18,6 +18,8 @@ export const LIMITS = {
    * name it is compared with a Blob's size, in UTF-8 bytes, everywhere.
    */
   rawEditChars: 2 * MiB,
+  /** Largest text Raw edits at all: between rawEditChars and this, the pager offers "Edit anyway". */
+  rawEditAnywayBytes: 20 * MiB,
   /** One window of the Raw pager. */
   rawPageBytes: 1 * MiB,
   /** In-page "Open in Workbench" handoff through storage.session (10 MiB quota, measured in the first build). */

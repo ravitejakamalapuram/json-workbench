@@ -179,7 +179,7 @@ export type EditorOptions = {
   /** The editor lost focus. */
   readonly onBlur: () => void;
   readonly onCursor: (line: number, column: number) => void;
-  /** A change was refused because the text would pass LIMITS.rawEditChars bytes. */
+  /** A change was refused because the text would pass LIMITS.rawEditAnywayBytes bytes. */
   readonly onRefused: () => void;
 };
 
@@ -218,7 +218,7 @@ export function createEditor(
           if (
             !transaction.docChanged ||
             transaction.startState.field(textBytes) + byteChange(transaction) <=
-              LIMITS.rawEditChars
+              LIMITS.rawEditAnywayBytes
           )
             return true;
           onRefused();

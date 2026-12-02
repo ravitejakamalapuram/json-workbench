@@ -114,8 +114,49 @@ describe("the pager", () => {
     await screen.findByText('{"n":1}');
     await waitFor(() =>
       expect(status()).toBe(
-        "Ln 1Read only: files over 2 MB open for readingGo to line",
+        "Ln 1Read only: files over 2 MB open for readingEdit anywayGo to line",
       ),
+    );
+  });
+
+  it("hands a document up to 20 MB to the editor on Edit anyway", async () => {
+    const user = userEvent.setup();
+    const doc = large('{"n":1}', { id: "edit-anyway" });
+    show(doc);
+    await screen.findByText('{"n":1}');
+    const format = () =>
+      rawView.actions
+        ?.find((a) => a.id === "raw.format")
+        ?.when?.({ state: { view: "raw" } as never, doc, node: undefined });
+    expect(format()).toBe(false);
+    await user.click(
+      await screen.findByRole("button", { name: "Edit anyway" }),
+    );
+    await waitFor(() =>
+      expect(document.querySelector(".cm-content")?.textContent).toBe(
+        '{"n":1}',
+      ),
+    );
+    expect(screen.queryByTestId("raw-pager")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit anyway" })).toBeNull();
+    // The editor holds it now: Format is back, and a remount keeps the editor.
+    expect(format()).toBe(true);
+  });
+
+  it("keeps a document over 20 MB, or one converted from YAML, read only", async () => {
+    show(large(lines(3), { bytes: LIMITS.rawEditAnywayBytes + 1 }));
+    await screen.findByText('{"n":1}');
+    await waitFor(() =>
+      expect(status()).toBe(
+        "Ln 1Read only: files over 20 MB are not editedGo to line",
+      ),
+    );
+    cleanup();
+    rawState.setState(IDLE);
+    show(large(lines(3), { id: "yaml", format: "yaml" }));
+    await screen.findByText('{"n":1}');
+    await waitFor(() =>
+      expect(status()).toBe("Ln 1Read only · converted from YAMLGo to line"),
     );
   });
 
