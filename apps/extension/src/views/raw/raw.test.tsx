@@ -26,6 +26,11 @@ import { IDLE, rawState } from "./raw-state";
 import { DEBOUNCE_MS } from "./saver";
 import { spawnRawWorker } from "./spawn";
 
+/** Format and Minify; Find is on the toolbar too, tested with the pager. */
+const rewriteActions = (rawView.actions ?? []).filter(
+  (action) => action.id !== "raw.find",
+);
+
 vi.mock("./spawn", () => ({ spawnRawWorker: vi.fn() }));
 
 beforeEach(() => {
@@ -675,7 +680,7 @@ describe("format and minify", () => {
     const store = createTestStore();
     await openText(store, '{"a":1}');
     const toolbar = () =>
-      actionsFor(rawView.actions ?? [], context(store), "toolbar").map(
+      actionsFor(rewriteActions, context(store), "toolbar").map(
         (offered) => offered.id,
       );
     store.getState().setView("tree");
@@ -690,7 +695,7 @@ describe("format and minify", () => {
     const { store } = await showRaw('{"a":1}');
     store.getState().setView("raw");
     const toolbar = () =>
-      actionsFor(rawView.actions ?? [], context(store), "toolbar").map(
+      actionsFor(rewriteActions, context(store), "toolbar").map(
         (offered) => offered.id,
       );
     await waitFor(() =>
@@ -707,9 +712,7 @@ describe("format and minify", () => {
     await screen.findByTestId("raw-error");
     act(() => store.getState().editDocument(front(store).id, `${BROKEN} `));
     expect(front(store).status.kind).toBe("indexing");
-    expect(
-      actionsFor(rawView.actions ?? [], context(store), "toolbar"),
-    ).toEqual([]);
+    expect(actionsFor(rewriteActions, context(store), "toolbar")).toEqual([]);
   });
 
   it("does not lend one document's verdict to another that is being indexed", async () => {
@@ -727,11 +730,7 @@ describe("format and minify", () => {
       },
     });
     expect(
-      actionsFor(
-        rawView.actions ?? [],
-        { ...context(store), doc: other },
-        "toolbar",
-      ),
+      actionsFor(rewriteActions, { ...context(store), doc: other }, "toolbar"),
     ).toEqual([]);
   });
 

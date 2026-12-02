@@ -1,4 +1,34 @@
+import type { ReactNode } from "react";
 import type { PagerRow as Row } from "./pager-ops";
+
+/** A find match in the row's text, in characters. */
+export type Mark = {
+  readonly from: number;
+  readonly to: number;
+  readonly current: boolean;
+};
+
+/** The text with its matches in <mark>; still text nodes, never markup from the document. */
+function withMarks(text: string, marks: readonly Mark[]): ReactNode {
+  if (!marks.length) return text;
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const mark of marks) {
+    if (mark.from > at) parts.push(text.slice(at, mark.from));
+    parts.push(
+      <mark
+        key={mark.from}
+        className="raw-find-match"
+        data-current={mark.current || undefined}
+      >
+        {text.slice(mark.from, mark.to)}
+      </mark>,
+    );
+    at = mark.to;
+  }
+  if (at < text.length) parts.push(text.slice(at));
+  return parts;
+}
 
 type PagerRowProps = {
   readonly index: number;
@@ -8,6 +38,7 @@ type PagerRowProps = {
   readonly stop: boolean;
   readonly active: boolean;
   readonly error: boolean;
+  readonly marks?: readonly Mark[];
   readonly onSelect: (index: number) => void;
 };
 
@@ -21,6 +52,7 @@ export function PagerRow({
   stop,
   active,
   error,
+  marks = [],
   onSelect,
 }: PagerRowProps) {
   return (
@@ -39,7 +71,9 @@ export function PagerRow({
       <span className="raw-pager-number">
         {row && !row.continued ? row.line : ""}
       </span>
-      <span className="raw-pager-text">{row ? row.text : "…"}</span>
+      <span className="raw-pager-text">
+        {row ? withMarks(row.text, marks) : "…"}
+      </span>
     </div>
   );
 }

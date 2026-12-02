@@ -45,6 +45,22 @@ export const rawActions: readonly Action[] = [
     run: () => controls()?.minify?.(),
   },
   {
+    id: "raw.find",
+    label: "Find",
+    shortcut: "Mod+F",
+    placement: ["palette", "toolbar"],
+    // Not on controls(): the shell lists toolbar buttons before Raw has mounted.
+    // A mode (Compare, JWT) shows instead of the document, and a failed
+    // document has no text: Mod+F goes to the browser then. An invalid
+    // document shows Raw whatever view was chosen, as only Raw supports it.
+    when: ({ state, doc }) =>
+      state.mode === "view" &&
+      doc !== undefined &&
+      (state.view === "raw" || doc.status.kind === "invalid") &&
+      doc.status.kind !== "failed",
+    run: () => controls()?.find?.(),
+  },
+  {
     id: "raw.goto-line",
     label: "Go to line",
     shortcut: "Mod+G",

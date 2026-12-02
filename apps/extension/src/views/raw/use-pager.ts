@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createWorkerClient } from "../../platform/workers/client";
 import type { WorkerClient } from "../../platform/workers/protocol";
 import type { PagerOps, PagerRow } from "./pager-ops";
+import type { TextQuery } from "./text-search";
 import { spawnPagerWorker } from "./pager-spawn";
 
 /** Rows kept either side of the last ones asked for, so a short scroll back is not a read. */
@@ -102,6 +103,30 @@ export function usePager(source: Blob) {
     [worker],
   );
 
+  const find = useCallback(
+    (
+      query: TextQuery,
+      signal: AbortSignal,
+      onProgress: (count: number) => void,
+    ) => {
+      // Its own worker, ended on abort: a slow pattern holds no row reads up
+      // and is stopped mid-chunk.
+      const searcher = createWorkerClient<PagerOps>(spawnPagerWorker, {
+        terminable: true,
+      });
+      return searcher
+        .call("find", { source, query }, { signal, onProgress })
+        .catch((error: unknown) => {
+          // The file changed on disk: the whole document is unreadable, not just this search.
+          if (error instanceof Error && error.name === "NotReadableError")
+            fail(error);
+          throw error;
+        })
+        .finally(() => searcher.terminate());
+    },
+    [source, fail],
+  );
+
   return {
     ...counted,
     scanning,
@@ -111,5 +136,6 @@ export function usePager(source: Blob) {
     show,
     rowAt,
     rowOfLine,
+    find,
   };
 }
