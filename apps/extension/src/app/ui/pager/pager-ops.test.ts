@@ -32,6 +32,16 @@ const texts = async (handlers: PagerHandlers, first = 0, count = 100) =>
   (await handlers.rows({ first, count }, ctx())).map((row) => row.text);
 
 describe("the pager worker", () => {
+  it("breaks long lines at the row width the page asks for", async () => {
+    const handlers = createPagerHandlers();
+    const done = await handlers.open(
+      { source: bytes("abcdefghij\nxy"), rowBytes: 4 },
+      ctx(),
+    );
+    expect(done).toEqual({ rows: 4, lines: 2 });
+    expect(await texts(handlers)).toEqual(["abcd", "efgh", "ij", "xy"]);
+  });
+
   it("counts rows and lines in chunks and says how far it got", async () => {
     const updates: PagerProgress[] = [];
     const handlers = createPagerHandlers({ chunkBytes: 4 });

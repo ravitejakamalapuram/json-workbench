@@ -37,6 +37,9 @@ def extension(playwright: Playwright) -> Iterator[tuple[BrowserContext, str]]:
         sys.exit(f"No build at {DIST}; run npm run build first.")
     options: dict[str, object] = {
         "headless": True,
+        # Scrollbars take room as they do for a person; layout bugs that hang
+        # on a scrollbar coming and going only show with them.
+        "ignore_default_args": ["--hide-scrollbars"],
         "args": [
             f"--disable-extensions-except={DIST}",
             f"--load-extension={DIST}",

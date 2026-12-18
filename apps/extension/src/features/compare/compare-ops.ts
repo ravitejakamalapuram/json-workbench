@@ -71,6 +71,8 @@ export type CompareOps = {
   detail: Op<{ change: number }, ChangeDetail>;
   /** One side's whole value as pretty JSON, for Copy left and Copy right. */
   value: Op<{ change: number; side: "left" | "right" }, string>;
+  /** The same text as a Blob, for the details pager: never cut, and not held on the page as a string. */
+  valueText: Op<{ change: number; side: "left" | "right" }, Blob>;
   /** RFC 6902, pretty-printed. */
   patch: Op<Record<string, never>, string>;
 };
@@ -88,6 +90,17 @@ function copyable(text: string, what: string): string {
       `${what} is ${sizeText(bytes)} as text, more than the ${sizeText(LIMITS.rawEditChars)} that can be copied.`,
     );
   return text;
+}
+
+function prettyValue(
+  layout: CompareLayout,
+  change: number,
+  side: "left" | "right",
+): string {
+  const value = layout.value(change, side);
+  if (value === undefined)
+    throw new Error(`Change ${change + 1} has no ${side} value.`);
+  return stringifyJsonValue(value, true);
 }
 
 async function sameBytes(left: Blob, right: Blob): Promise<boolean> {
@@ -171,12 +184,12 @@ export function createCompareHandlers(): Handlers<CompareOps> {
       return change === null ? null : { change };
     },
     detail: ({ change }) => current().layout.detail(change),
-    value: ({ change, side }) => {
-      const value = current().layout.value(change, side);
-      if (value === undefined)
-        throw new Error(`Change ${change + 1} has no ${side} value.`);
-      return copyable(stringifyJsonValue(value, true), "This value");
-    },
+    value: ({ change, side }) =>
+      copyable(prettyValue(current().layout, change, side), "This value"),
+    valueText: ({ change, side }) =>
+      new Blob([prettyValue(current().layout, change, side)], {
+        type: "application/json",
+      }),
     patch: () => {
       const operations = comparisonToPatch(current().comparison);
       return copyable(

@@ -8,6 +8,8 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createPagerHandlers } from "../../app/ui/pager/pager-ops";
+import { fakeWorker } from "../../testing/fake-worker";
 import { LEFT, RIGHT } from "./fixtures";
 import { fake, renderCompare, spawnFake } from "./test-setup";
 import { compareView, INITIAL } from "./view-state";
@@ -16,6 +18,10 @@ import { compareActions } from "./index";
 vi.mock("./spawn", () => ({ spawnCompareWorker: () => spawnFake() }));
 vi.mock("../../store/compare-spawn", () => ({
   spawnCompareSession: () => spawnFake(),
+}));
+// The details show each value in the shared pager rows.
+vi.mock("../../app/ui/pager/pager-spawn", () => ({
+  spawnPagerWorker: () => fakeWorker(createPagerHandlers()),
 }));
 
 afterEach(() => {
@@ -59,8 +65,8 @@ describe("Compare result, side by side (c2)", () => {
     });
     expect(status.getAttribute("aria-selected")).toBe("true");
     expect(await details().findByText("$.status")).toBeDefined();
-    expect(details().getByText('"paid"')).toBeDefined();
-    expect(details().getByText('"refunded"')).toBeDefined();
+    expect(await details().findByText('"paid"')).toBeDefined();
+    expect(await details().findByText('"refunded"')).toBeDefined();
     expect(
       screen.getByText(
         "5 changes · key order ignored · array items matched in order",

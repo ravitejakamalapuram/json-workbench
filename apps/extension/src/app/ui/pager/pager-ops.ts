@@ -40,7 +40,8 @@ export type PagerProgress = {
 export type PagerOps = {
   /** Scans the Blob once. Queries are answered while it runs, from the rows counted so far. */
   open: Op<
-    { readonly source: Blob },
+    /** rowBytes: a narrower row than the pager's own, for a narrow box. */
+    { readonly source: Blob; readonly rowBytes?: number | undefined },
     { readonly rows: number; readonly lines: number },
     PagerProgress
   >;
@@ -125,8 +126,11 @@ export function createPagerHandlers({
   };
 
   return {
-    async open({ source }, { progress, signal }) {
-      const lines = new LineIndex(source, layout);
+    async open({ source, rowBytes }, { progress, signal }) {
+      const lines = new LineIndex(
+        source,
+        rowBytes ? { ...layout, rowBytes } : layout,
+      );
       // Set before the first read, so the first query finds it.
       open = { source, lines };
       const totalBytes = source.size;

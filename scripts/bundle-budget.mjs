@@ -32,9 +32,9 @@ export const LIMITS = {
     // PageImport: reading the JSON page in front into the side panel (1.2 KB measured).
     "app-shell": 2,
     background: 1,
-    // 9 until the review fixes (typed card labels, focus on a stand-in tab
-    // stop, the selected-values note): 9.04 KB measured.
-    "features-compare": 10,
+    // 10 until the details showed each changed value whole in the shared
+    // pager instead of cut at 8 KB: 10.01 KB measured.
+    "features-compare": 11,
     "features-jwt": 4,
     "features-query": 4,
     "features-yaml": 2,
