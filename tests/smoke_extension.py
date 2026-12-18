@@ -11,6 +11,8 @@ mounts without a console error, and the layout fits the 400 px side panel.
 
 from __future__ import annotations
 
+import json
+
 from playwright.sync_api import Page, expect, sync_playwright
 
 from e2e_support import ConsoleErrors, Steps, assert_fits, build, extension
@@ -138,7 +140,33 @@ def main() -> None:
             assert_fits(panel)
             _assert_none(panel_errors.messages)
 
+        def compare_cards_fit() -> None:
+            # Regression: a card with a long line grew past its row, so its
+            # right border and badge were cut off at the panel's edge.
+            panel.get_by_role("navigation", name="Modes").get_by_role(
+                "button", name="Compare", exact=True
+            ).click()
+            # The sample with one value made long: a long line in a card
+            # widened it past its row.
+            sample = json.loads(panel.get_by_label("Left JSON").input_value())
+            sample[0]["status"] = "x" * 300
+            panel.get_by_label("Right JSON").fill(json.dumps(sample))
+            expect(panel.get_by_test_id("compare-right")).to_contain_text("Valid")
+            panel.get_by_role("button", name="Compare Ctrl Enter").click()
+            cards = panel.locator(".compare-card-line")
+            expect(cards.first).to_be_visible()
+            # How far a card's border reaches past its row, which clips it.
+            past = panel.evaluate(
+                """() => Math.max(...[...document.querySelectorAll('.compare-card-line')]
+                  .map((card) => card.getBoundingClientRect().right
+                    - card.parentElement.getBoundingClientRect().right))"""
+            )
+            assert past <= 0, f"a change card runs {past} px past its row"
+            assert_fits(panel)
+            _assert_none(panel_errors.messages)
+
         steps.run("the side panel layout fits 400 px", fits_side_panel)
+        steps.run("Compare's change cards fit the 400 px side panel", compare_cards_fit)
     steps.exit()
 
 

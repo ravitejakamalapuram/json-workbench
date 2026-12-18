@@ -81,6 +81,26 @@
   flex: 1;
 }
 
+/* wrap: the probe row is measured, never seen. */
+.doc-text-wrap {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+}
+
+.doc-text-probe {
+  position: absolute;
+  height: 0;
+  visibility: hidden;
+}
+
+/* maxRows: as tall as the text, up to that many rows. */
+.doc-text[data-fit] {
+  flex: none;
+  height: calc(var(--fit-rows) * var(--row));
+}
+
 .doc-text > .vlist {
   flex: 1;
   height: auto;

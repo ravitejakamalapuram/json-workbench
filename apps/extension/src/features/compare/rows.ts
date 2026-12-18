@@ -84,7 +84,7 @@ export type ChangeDetail = {
   /** JSONPath, as the tree shows paths ("$.items[0].price"). null on the side that has nothing. */
   readonly leftPath: string | null;
   readonly rightPath: string | null;
-  /** Pretty JSON cut at 8 KiB for display. */
+  /** Pretty JSON cut at 8 KiB, for the number note; the details show the whole value from valueText. */
   readonly left: { readonly text: string; readonly cut: boolean } | null;
   readonly right: { readonly text: string; readonly cut: boolean } | null;
   readonly leftType: NodeKind | null;

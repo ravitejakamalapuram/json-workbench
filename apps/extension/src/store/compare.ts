@@ -60,6 +60,8 @@ export type CompareSession = {
   step(layout: Layout, row: number, direction: 1 | -1): Promise<number | null>;
   detail(change: number): Promise<ChangeDetail>;
   value(change: number, side: "left" | "right"): Promise<string>;
+  /** The whole value as pretty JSON, for the details pager. */
+  valueText(change: number, side: "left" | "right"): Promise<Blob>;
   patch(): Promise<string>;
   end(): void;
 };
@@ -147,6 +149,7 @@ function sessionOf(
       (await call("step", { layout, row, direction }))?.change ?? null,
     detail: (change) => call("detail", { change }),
     value: (change, side) => call("value", { change, side }),
+    valueText: (change, side) => call("valueText", { change, side }),
     patch: () => call("patch", {}),
     end: () => client.terminate(),
   };

@@ -23,7 +23,7 @@ export function pagerKey(source: Blob): number {
   return key;
 }
 
-export function usePager(source: Blob) {
+export function usePager(source: Blob, rowBytes?: number) {
   const [counted, setCounted] = useState({ rows: 0, lines: 0 });
   const [scanning, setScanning] = useState(true);
   const [failure, setFailure] = useState<{
@@ -54,7 +54,7 @@ export function usePager(source: Blob) {
     started
       .call(
         "open",
-        { source },
+        { source, rowBytes },
         { onProgress: ({ rows, lines }) => setCounted({ rows, lines }) },
       )
       .then((done) => {
@@ -62,7 +62,7 @@ export function usePager(source: Blob) {
         setScanning(false);
       }, fail);
     return started;
-  }, [source, fail]);
+  }, [source, rowBytes, fail]);
 
   useEffect(() => {
     worker();
