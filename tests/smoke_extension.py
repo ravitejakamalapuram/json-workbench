@@ -108,8 +108,14 @@ def check_values_fit(page: Page) -> None:
     scrolled sideways, and the details column's scrollbar coming and going
     made them re-measure without end, starting a pager worker each time.
     """
+    # Both sides changed, and each value's pager starts its own worker:
+    # wait for both before counting, so only restarts count.
     lists = page.get_by_test_id("compare-details").get_by_role("list")
-    expect(lists.first.get_by_test_id("pager-row").first).to_be_visible()
+    expect(lists).to_have_count(2)
+    for side in ("Left value", "Right value"):
+        rows = page.get_by_role("list", name=side).get_by_test_id("pager-row")
+        expect(rows.first).to_be_visible()
+        expect(rows.first).not_to_have_text("…")
     # Counted in the page: Playwright does not report an extension page's workers.
     page.evaluate(
         """() => {
