@@ -361,6 +361,8 @@
   width: 320px;
   padding: var(--space-4);
   overflow: auto;
+  /* Its scrollbar coming or going must not change the values' width. */
+  scrollbar-gutter: stable;
   border-left: 1px solid var(--line);
 }
 
@@ -401,10 +403,15 @@
   gap: var(--space-1);
 }
 
+/* At most half the height, so the cards above always keep room. */
 .compare-detail-bar {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: var(--space-2);
+  max-height: 50%;
+  overflow: auto;
+  scrollbar-gutter: stable;
   padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--line);
 }

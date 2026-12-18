@@ -12,6 +12,7 @@ import type { ChangeDetail } from "./rows";
 const WIDE = 10;
 const COMPACT = 3;
 const SIDES = ["left", "right"] as const;
+const STEP_MS = 80;
 
 type ChangeDetailsProps = {
   readonly session: CompareSession;
@@ -45,13 +46,20 @@ function SideValue({
   const [text, setText] = useState<Blob | string>("");
   useEffect(() => {
     let live = true;
-    setText("");
-    session.valueText(change, side).then(
-      (blob) => live && setText(blob),
-      (error: Error) => live && setText(error.message),
+    // A beat first: keys held down step past changes that never ask the
+    // worker to write their values.
+    const wait = setTimeout(
+      () =>
+        session.valueText(change, side).then(
+          (blob) => live && setText(blob),
+          (error: Error) =>
+            live && setText(error.message || "This value could not be read."),
+        ),
+      STEP_MS,
     );
     return () => {
       live = false;
+      clearTimeout(wait);
     };
   }, [session, change, side]);
   return (
@@ -59,7 +67,12 @@ function SideValue({
       {typeof text === "string" ? (
         text && <p className="compare-error">{text}</p>
       ) : (
-        <DocText source={text} label={`${side} value`} maxRows={rows} wrap />
+        <DocText
+          source={text}
+          label={`${side === "left" ? "Left" : "Right"} value`}
+          maxRows={rows}
+          wrap
+        />
       )}
       <figcaption className="muted">{side}</figcaption>
     </figure>
@@ -138,7 +151,8 @@ export function ChangeDetails({
       (side) =>
         shown[side] && (
           <SideValue
-            key={side}
+            // Per change, so the last change's value never shows under this one's path.
+            key={`${shown.change}:${side}`}
             session={session}
             change={shown.change}
             side={side}

@@ -81,7 +81,10 @@
   flex: 1;
 }
 
-/* wrap: the probe row is measured, never seen. */
+/* wrap: lines break at the box's width, so no gutter and no sideways
+   scroll. The list always keeps room for its scrollbar, and so does the
+   probe, measured and never seen, so a scrollbar coming or going never
+   changes the width. */
 .doc-text-wrap {
   display: flex;
   flex-direction: column;
@@ -89,10 +92,32 @@
   min-width: 0;
 }
 
+.doc-text-wrap .pager-number {
+  display: none;
+}
+
+.doc-text-wrap .pager-text {
+  padding-left: var(--space-2);
+}
+
+.doc-text-wrap .vlist {
+  scrollbar-gutter: stable;
+}
+
 .doc-text-probe {
   position: absolute;
-  height: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  font: var(--type-code);
+  white-space: pre;
   visibility: hidden;
+}
+
+.doc-text-probe > span {
+  display: inline-block;
 }
 
 /* maxRows: as tall as the text, up to that many rows. */

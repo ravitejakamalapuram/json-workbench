@@ -45,7 +45,9 @@ async function compared(width: number) {
 /** The text of one side's value, its pager rows joined. */
 async function valueText(side: "left" | "right"): Promise<string> {
   const details = within(screen.getByTestId("compare-details"));
-  const list = await details.findByRole("list", { name: `${side} value` });
+  const list = await details.findByRole("list", {
+    name: `${side === "left" ? "Left" : "Right"} value`,
+  });
   await vi.waitFor(() =>
     expect(
       within(list)

@@ -101,6 +101,46 @@ def check_modes_and_views(page: Page) -> None:
     modes.filter(has_text="View").click()
 
 
+def check_values_fit(page: Page) -> None:
+    """The active change's values wrap inside their box and settle.
+
+    Regression: the values were measured with the wrong gutter, so every row
+    scrolled sideways, and the details column's scrollbar coming and going
+    made them re-measure without end, starting a pager worker each time.
+    """
+    lists = page.get_by_test_id("compare-details").get_by_role("list")
+    expect(lists.first.get_by_test_id("pager-row").first).to_be_visible()
+    # Counted in the page: Playwright does not report an extension page's workers.
+    page.evaluate(
+        """() => {
+          window.jwbWorkers = 0;
+          const Base = window.Worker;
+          window.Worker = class extends Base {
+            constructor(...args) { super(...args); window.jwbWorkers += 1; }
+          };
+        }"""
+    )
+    page.wait_for_timeout(1500)
+    started = page.evaluate("() => window.jwbWorkers")
+    assert started == 0, f"{started} workers started while the page sat idle"
+    sideways = lists.evaluate_all(
+        "(lists) => lists.map((list) => list.scrollWidth - list.clientWidth)"
+    )
+    assert sideways and max(sideways) <= 0, f"values scroll sideways by {sideways} px"
+
+
+def compare_long_value_in_tab(page: Page) -> None:
+    page.get_by_role("navigation", name="Modes").get_by_role(
+        "button", name="Compare", exact=True
+    ).click()
+    sample = json.loads(page.get_by_label("Left JSON").input_value())
+    sample[0]["status"] = "x" * 3000
+    page.get_by_label("Right JSON").fill(json.dumps(sample))
+    expect(page.get_by_test_id("compare-right")).to_contain_text("Valid")
+    page.get_by_role("button", name="Compare Ctrl Enter").click()
+    check_values_fit(page)
+
+
 def main() -> None:
     build()
     steps = Steps()
@@ -119,6 +159,11 @@ def main() -> None:
         steps.run("the manifest has exactly the audited permissions", lambda: check_manifest(page))
         steps.run("WebAssembly instantiates under the CSP", lambda: check_wasm(page))
         steps.run("every mode and view mounts", lambda: check_modes_and_views(page))
+        page.set_viewport_size({"width": 1280, "height": 500})
+        steps.run(
+            "Compare shows a long changed value whole, wrapped, and settles",
+            lambda: compare_long_value_in_tab(page),
+        )
         steps.run("no console errors", lambda: _assert_none(errors.messages))
         # Last on this page: the blocked fetch logs a CSP console error by design.
         steps.run("the page cannot reach the network", lambda: check_network_blocked(page))
@@ -162,6 +207,16 @@ def main() -> None:
                     - card.parentElement.getBoundingClientRect().right))"""
             )
             assert past <= 0, f"a change card runs {past} px past its row"
+            check_values_fit(panel)
+            # A short panel: the values under the cards leave the cards room.
+            panel.set_viewport_size({"width": 400, "height": 500})
+            try:
+                height = panel.locator(".compare-list").evaluate(
+                    "(list) => list.getBoundingClientRect().height"
+                )
+                assert height >= 100, f"the change cards have {height} px"
+            finally:
+                panel.set_viewport_size({"width": 400, "height": 800})
             assert_fits(panel)
             _assert_none(panel_errors.messages)
 
