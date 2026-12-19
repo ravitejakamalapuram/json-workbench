@@ -1,14 +1,20 @@
 import { useSyncExternalStore } from "react";
 
-/** narrow: the side panel (top mode strip, details overlay); wide: details open by default. */
+/**
+ * narrow: the side panel (top mode strip, details overlay); wide: details open
+ * by default. The rail and the details take 496 px, so from 900 px the view
+ * keeps at least the 400 px it already works at in the side panel.
+ */
 export type Width = "narrow" | "medium" | "wide";
+
+export const DETAILS_BESIDE_WIDTH = 900;
 
 // The shell fills the viewport on every surface, so the viewport's width is
 // the shell's. shell.css styles from the data-width attribute this sets
 // rather than from media queries of its own, so JS and CSS cannot disagree.
 function width(): Width {
   if (innerWidth < 640) return "narrow";
-  return innerWidth <= 1100 ? "medium" : "wide";
+  return innerWidth < DETAILS_BESIDE_WIDTH ? "medium" : "wide";
 }
 
 // Resize fires often while dragging, but the snapshot is a string, so React

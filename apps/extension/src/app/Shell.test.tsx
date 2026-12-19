@@ -596,7 +596,7 @@ describe("Shell layout", () => {
     expect(store.getState().detailsOpen).toBe(true);
   });
 
-  it("collapses secondary toolbar controls into More between 641 and 1100 px", async () => {
+  it("collapses secondary toolbar controls into More between 641 and 899 px", async () => {
     setWidth(800);
     const { openReady, user } = setup();
     await openReady();
@@ -614,7 +614,20 @@ describe("Shell layout", () => {
     expect(document.activeElement).toBe(more());
   });
 
-  it("starts with details closed between 641 and 1100 px, where they would squeeze the view", async () => {
+  it("opens details beside the view from 900 px, where the view keeps 400 px", async () => {
+    setWidth(900);
+    const { openReady, store } = setup();
+    await openReady();
+    expect(document.querySelector(".shell")?.getAttribute("data-width")).toBe(
+      "wide",
+    );
+    expect(store.getState().detailsOpen).toBe(true);
+    expect(
+      screen.getByRole("complementary", { name: "Details" }),
+    ).toBeDefined();
+  });
+
+  it("starts with details closed between 641 and 899 px, where they would squeeze the view", async () => {
     setWidth(800);
     const { openReady, user, store } = setup();
     await openReady();

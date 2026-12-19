@@ -4,7 +4,7 @@ import { sentence, useProblem } from "./ProblemDetails";
 
 /**
  * The first syntax error and its one-click fix above the editor, for when the
- * details panel (which holds the full Problem block) is closed. Below 1100 px
+ * details panel (which holds the full Problem block) is closed. Below 900 px
  * that is the default, and in the 400 px side panel the details cover the
  * editor, so the error and its repair must not depend on opening them.
  */

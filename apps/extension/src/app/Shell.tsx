@@ -56,9 +56,8 @@ export function Shell({ extraSources }: ShellProps) {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  // Details open beside the view only where it keeps room (over 1100 px; at
-  // 641 px it shrinks to 145). Below 640 px they cover it. Elsewhere they open
-  // from the toolbar.
+  // Details open beside the view where it keeps room (from 900 px, leaving it
+  // 400). Below 640 px they cover it. In between they open from the toolbar.
   useEffect(() => {
     store.getState().setDetailsOpen(width === "wide");
   }, [store, width]);
