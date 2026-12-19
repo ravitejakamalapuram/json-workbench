@@ -42,6 +42,7 @@ export function createPages(loaded: () => void) {
   function keep(source: Source, page: number, items: readonly NodeInfo[]) {
     const key = pageKey(source, page);
     stale.delete(key);
+    failed.delete(key);
     pages.delete(key);
     pages.set(key, items);
     if (pages.size > CACHED_PAGES) {
@@ -120,6 +121,10 @@ export function createPages(loaded: () => void) {
     },
 
     prefetch,
+
+    /** Records that the page holding `position` could not be read, so its rows show why. */
+    fail: (source: Source, position: number, error: unknown) =>
+      fail(pageKey(source, Math.floor(position / PAGE)), error),
 
     /** Asks again for a page that could not be read. */
     retry(source: Source, position: number) {

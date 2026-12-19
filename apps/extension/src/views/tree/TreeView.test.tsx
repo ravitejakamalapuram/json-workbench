@@ -824,6 +824,114 @@ describe("a page that cannot be read", () => {
   });
 });
 
+describe("a container whose children cannot be read", () => {
+  // An unknown count is a node still being indexed.
+  it.each([1, undefined])(
+    "shows the error with Retry under the row, and opens once Retry reads it (count %s)",
+    async (childCount) => {
+      const user = userEvent.setup();
+      let healthy = false;
+      const child: NodeInfo = {
+        pointer: "/a",
+        key: "a",
+        kind: "object",
+        byteStart: 0,
+        ...(childCount !== undefined && { childCount }),
+      };
+      const index = fakeIndex({
+        node: async (pointer) =>
+          pointer === ""
+            ? {
+                pointer,
+                key: null,
+                kind: "object",
+                byteStart: 0,
+                childCount: 1,
+              }
+            : pointer === "/a"
+              ? child
+              : null,
+        children: async (pointer): Promise<ChildrenPage> => {
+          if (pointer === "")
+            return { items: [child], total: 1, totalFinal: true };
+          if (!healthy)
+            throw Object.assign(new Error("File changed on disk. Reopen it."), {
+              name: "NotReadableError",
+            });
+          return {
+            items: [
+              {
+                pointer: "/a/b",
+                key: "b",
+                kind: "number",
+                byteStart: 0,
+                text: "1",
+              },
+            ],
+            total: 1,
+            totalFinal: true,
+          };
+        },
+      });
+      const { openIndex, opens } = fakeOpenIndex(() => index);
+      const store = createTestStore({ openIndex });
+      store.getState().openDocument({
+        name: "a.json",
+        origin: "paste",
+        source: new Blob(["{}"]),
+        format: "json",
+      });
+      renderWithStore(<FrontTree />, { store });
+      act(() =>
+        opens[0]!.settle({
+          kind: "ready",
+          summary: { records: 1, nodes: null },
+        }),
+      );
+      const a = await findRow("/a");
+      await user.click(a.querySelector(".tree-toggle")!);
+      // Without it the click does nothing at all, and nothing says why.
+      const retry = await screen.findByRole("button", { name: "Retry" });
+      expect(screen.getByText("File changed on disk. Reopen it.")).toBeTruthy();
+      healthy = true;
+      await user.click(retry);
+      await findRow("/a/b");
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    },
+  );
+});
+
+describe("a document whose root cannot be read", () => {
+  it("says why in the status bar instead of an empty tree", async () => {
+    const index = fakeIndex({
+      node: async () => {
+        throw Object.assign(new Error("File changed on disk. Reopen it."), {
+          name: "NotReadableError",
+        });
+      },
+    });
+    const { openIndex, opens } = fakeOpenIndex(() => index);
+    const store = createTestStore({ openIndex });
+    store.getState().openDocument({
+      name: "a.json",
+      origin: "paste",
+      source: new Blob(["{}"]),
+      format: "json",
+    });
+    renderWithStore(<FrontTree />, { store });
+    const StatusBar = treeView.StatusBar!;
+    renderWithStore(<StatusBar doc={store.getState().docs[0]!} />, { store });
+    act(() =>
+      opens[0]!.settle({ kind: "ready", summary: { records: 1, nodes: null } }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "File changed on disk. Reopen it.",
+      ),
+    );
+  });
+});
+
 describe("a disposed index", () => {
   it("leaves no rejection behind when the document goes away mid-read", async () => {
     const unhandled = vi.fn();
