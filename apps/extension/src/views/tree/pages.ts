@@ -121,6 +121,10 @@ export function createPages(loaded: () => void) {
 
     prefetch,
 
+    /** Records that the page holding `position` could not be read, so its rows show why. */
+    fail: (source: Source, position: number, error: unknown) =>
+      fail(pageKey(source, Math.floor(position / PAGE)), error),
+
     /** Asks again for a page that could not be read. */
     retry(source: Source, position: number) {
       failed.delete(pageKey(source, Math.floor(position / PAGE)));

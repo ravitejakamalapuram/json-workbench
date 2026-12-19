@@ -190,8 +190,19 @@ export function createTreeModel(
     if (!scope || openAt(path)) return;
     const source =
       path.length === 0 ? rootSource : { ...scope, pointer: node.pointer };
-    const first = await source.index.children(source.pointer, 0, PAGE);
-    pages.keep(source, 0, first.items);
+    let first: ChildrenPage;
+    try {
+      first = await source.index.children(source.pointer, 0, PAGE);
+      pages.keep(source, 0, first.items);
+    } catch (error) {
+      // A closed index is no failure to show; quietly() ends the call.
+      if (error instanceof Error && error.name === "AbortError") throw error;
+      // Open it anyway with the count the node knows, so its first row tells
+      // why and offers Retry; a click that did nothing would not.
+      pages.fail(source, 0, error);
+      const count = node.childCount;
+      first = { items: [], total: count ?? 1, totalFinal: count !== undefined };
+    }
     // The parent may have closed while the page was read, and another call may have opened this one.
     if (path.length > 0 && !openAt(path.slice(0, -1))) return;
     if (openAt(path)) return;

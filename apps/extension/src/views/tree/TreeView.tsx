@@ -58,6 +58,10 @@ export default function TreeView({ doc }: ViewProps) {
   return <TreeBody key={keyOf(status.index)} doc={doc} index={status.index} />;
 }
 
+/** A read that failed with no row to show it on (the root, or a recount) says why in the status bar. */
+const report = (error: unknown) =>
+  setNotice(error instanceof Error ? error.message : String(error));
+
 function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
   const store = useAppStoreApi();
   // Read once: where the user left this tree when another mode took over.
@@ -87,7 +91,7 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
   const searchOpen = useSearch(index, (state) => state.open);
 
   useEffect(() => {
-    void model.load();
+    model.load().catch(report);
     return () => {
       model.dispose();
       setNotice("");
@@ -119,7 +123,7 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
     scrollBack.current = undefined;
   });
   useEffect(() => {
-    void model.refresh();
+    model.refresh().catch(report);
   }, [model, doc.status]);
   // New rows can appear in the mounted range (an expand) without the range changing.
   useEffect(() => model.show(...range.current), [model, version]);
