@@ -34,7 +34,7 @@ import { ReferenceHost } from "../../features/query/ReferenceHost";
 import { SearchBar, useInlineSearch } from "./SearchBar";
 import { useSearch, useSearchRunner } from "./search";
 import { createTreeModel, ignoreAbort, type Row } from "./tree-model";
-import { recall, remember, setNotice } from "./tree-state";
+import { recall, remember, setNotice, treeState } from "./tree-state";
 import { TreeRow } from "./TreeRow";
 import { useActiveRow } from "./use-active-row";
 import { useKeepFocus } from "./use-keep-focus";
@@ -58,9 +58,17 @@ export default function TreeView({ doc }: ViewProps) {
   return <TreeBody key={keyOf(status.index)} doc={doc} index={status.index} />;
 }
 
-/** A read that failed with no row to show it on (the root, or a recount) says why in the status bar. */
+/** The notice `report` last set, cleared once the root reads. */
+let reported = "";
+/** A read that failed with no row to show it on (the root) says why in the status bar. */
 const report = (error: unknown) =>
-  setNotice(error instanceof Error ? error.message : String(error));
+  setNotice(
+    (reported = error instanceof Error ? error.message : String(error)),
+  );
+const recovered = () => {
+  if (reported && treeState.getState().notice === reported) setNotice("");
+  reported = "";
+};
 
 function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
   const store = useAppStoreApi();
@@ -91,7 +99,7 @@ function TreeBody({ doc, index }: ViewProps & { index: DocumentIndex }) {
   const searchOpen = useSearch(index, (state) => state.open);
 
   useEffect(() => {
-    model.load().catch(report);
+    model.load().then(recovered, report);
     return () => {
       model.dispose();
       setNotice("");

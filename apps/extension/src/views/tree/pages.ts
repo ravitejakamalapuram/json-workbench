@@ -42,6 +42,7 @@ export function createPages(loaded: () => void) {
   function keep(source: Source, page: number, items: readonly NodeInfo[]) {
     const key = pageKey(source, page);
     stale.delete(key);
+    failed.delete(key);
     pages.delete(key);
     pages.set(key, items);
     if (pages.size > CACHED_PAGES) {

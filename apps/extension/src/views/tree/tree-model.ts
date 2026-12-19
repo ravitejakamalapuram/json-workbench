@@ -190,22 +190,26 @@ export function createTreeModel(
     if (!scope || openAt(path)) return;
     const source =
       path.length === 0 ? rootSource : { ...scope, pointer: node.pointer };
+    const started = generation;
     let first: ChildrenPage;
+    let failure: unknown;
     try {
       first = await source.index.children(source.pointer, 0, PAGE);
-      pages.keep(source, 0, first.items);
     } catch (error) {
       // A closed index is no failure to show; quietly() ends the call.
       if (error instanceof Error && error.name === "AbortError") throw error;
       // Open it anyway with the count the node knows, so its first row tells
       // why and offers Retry; a click that did nothing would not.
-      pages.fail(source, 0, error);
+      failure = error;
       const count = node.childCount;
       first = { items: [], total: count ?? 1, totalFinal: count !== undefined };
     }
+    if (started !== generation) return;
     // The parent may have closed while the page was read, and another call may have opened this one.
     if (path.length > 0 && !openAt(path.slice(0, -1))) return;
     if (openAt(path)) return;
+    if (failure === undefined) pages.keep(source, 0, first.items);
+    else pages.fail(source, 0, failure);
     const kept = filtered && findOpen(filtered, path);
     // The filtered subtree comes back, so what reveal() listed in full under it hides rows again.
     if (kept && kept.source.via.length === 0) {
@@ -499,11 +503,15 @@ export function createTreeModel(
     for (const path of stale) {
       const node = openAt(path);
       if (!node) continue;
-      const first = await node.source.index.children(
-        node.source.pointer,
-        0,
-        PAGE,
-      );
+      let first: ChildrenPage;
+      try {
+        first = await node.source.index.children(node.source.pointer, 0, PAGE);
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") throw error;
+        // Its first row says why; the other open nodes still get their counts.
+        if (started === generation) pages.fail(node.source, 0, error);
+        continue;
+      }
       if (started !== generation) return;
       pages.keep(node.source, 0, first.items);
       setOpen(
